@@ -78,15 +78,6 @@ private fun ClipView(c: Ctx, postId: String, path: String) {
     androidx.compose.runtime.LaunchedEffect(active) {
         if (!active) { userPaused = false; ui = false }
     }
-    // Conta 1 visualização depois de 1 minuto assistido (uma vez por usuário).
-    androidx.compose.runtime.LaunchedEffect(playing) {
-        while (playing && !c.app.viewedClips.contains(postId)) {
-            kotlinx.coroutines.delay(1000)
-            val t = (c.app.watchSecs[postId] ?: 0) + 1
-            c.app.watchSecs[postId] = t
-            if (t >= 60) c.app.addView(postId)
-        }
-    }
     androidx.compose.runtime.LaunchedEffect(ui, tapKey, dragging) {
         if (ui && !dragging) { kotlinx.coroutines.delay(3000); ui = false }
     }
@@ -110,6 +101,15 @@ private fun ClipView(c: Ctx, postId: String, path: String) {
         onDispose { lc?.removeObserver(obs) }
     }
     val playing = active && !userPaused && !inBg
+    // Conta 1 visualização depois de 1 minuto assistido (uma vez por usuário).
+    androidx.compose.runtime.LaunchedEffect(playing) {
+        while (playing && !c.app.viewedClips.contains(postId)) {
+            kotlinx.coroutines.delay(1000)
+            val t = (c.app.watchSecs[postId] ?: 0) + 1
+            c.app.watchSecs[postId] = t
+            if (t >= 60) c.app.addView(postId)
+        }
+    }
     androidx.compose.runtime.LaunchedEffect(playing) {
         if (playing) {
             // O clipe toca com som: pausa a música que estiver tocando.
