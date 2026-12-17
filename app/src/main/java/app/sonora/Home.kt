@@ -218,10 +218,10 @@ fun HomeScreen(c: Ctx) {
             }
         }
 
-        // Clipes em alta
+        // Mix em alta
         val clips = (c.app.myPosts.toList() + Catalog.posts).filter { it.video.isNotEmpty() || it.kind == "Clipe" }.sortedByDescending { c.app.clipViews[it.id] ?: 0 }.take(6)
         if (clips.isNotEmpty()) {
-            Section("Clipes em alta", onAll = { c.nav.goTab(Tab.Mix) }, all = "Ver tudo")
+            Section("Mix em alta", onAll = { c.nav.goTab(Tab.Mix) }, all = "Ver tudo")
             LazyRow(contentPadding = pad, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(clips) { p ->
                     val ar = Catalog.artist(p.artistId)
