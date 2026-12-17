@@ -64,7 +64,8 @@ fun SheetHost(c: Ctx) {
         "paywall" -> PaywallSheet(c, s.arg)
         "subscribe" -> SubscribeModal(c, s.arg)
         "rename" -> RenameModal(c, s.arg)
-        "name" -> NameModal(c)
+        "name" -> EditProfileSheet(c)
+        "deltrack" -> DeleteTrackModal(c, s.arg)
         "logout" -> LogoutModal(c)
         "confirmdel" -> ConfirmDeleteModal(c, s.arg)
         "post" -> PostMenu(c, s.arg)
@@ -117,6 +118,34 @@ private fun TrackSheet(c: Ctx, id: String) {
         if (artist != null) SheetRow(Ico.User, "Ir para o artista") { c.close(); c.openArtist(artist.id) }
         if (t.albumId.isNotBlank()) SheetRow(Ico.Disc, "Ir para o álbum") { c.close(); c.openAlbum(t.albumId) }
         SheetRow(Ico.Share, "Compartilhar") { c.close(); c.share("Ouça “${t.title}” de ${artist?.name ?: ""} no SONORA!") }
+        if (t.artistId == "me") {
+            Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(S.LN))
+            SheetRow(Ico.Trash, "Apagar música", S.RED) { c.sheet("deltrack", id) }
+        }
+    }
+}
+
+@Composable
+private fun DeleteTrackModal(c: Ctx, id: String) {
+    val t = Catalog.track(id) ?: return
+    Modal(onDismiss = { c.close() }) {
+        T("Apagar “${t.title}”?", 22f, true, S.TX)
+        Spacer(Modifier.height(8.dp))
+        T("Ela sai do seu perfil, das playlists e do Mix. Não dá para desfazer.", 15f, false, S.MU)
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GhostButton("Cancelar", modifier = Modifier.weight(1f)) { c.close() }
+            Box(
+                modifier = Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(26.dp)).background(S.RED).clickable {
+                    c.player.dropTrack(id)
+                    c.app.playlists.forEach { p -> p.tracks.remove(id) }
+                    c.app.removeTrack(id)
+                    c.close()
+                    c.toast("Música apagada")
+                },
+                contentAlignment = Alignment.Center
+            ) { T("Apagar", 17f, true, Color.White) }
+        }
     }
 }
 
@@ -182,20 +211,53 @@ private fun RenameModal(c: Ctx, id: String) {
 }
 
 @Composable
-private fun NameModal(c: Ctx) {
-    var name by remember { mutableStateOf(c.app.name) }
-    Modal(onDismiss = { c.close() }) {
-        T("Seu nome", 22f, true, S.TX)
-        Spacer(Modifier.height(14.dp))
-        InputField(name, { name = it }, "Como devemos te chamar?")
-        Spacer(Modifier.height(18.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            GhostButton("Cancelar", modifier = Modifier.weight(1f)) { c.close() }
-            PinkButton("Salvar", modifier = Modifier.weight(1f)) {
-                if (name.isNotBlank()) c.app.name = name.trim()
-                c.app.syncMe()
-                c.app.save()
-                c.close()
+private fun EditProfileSheet(c: Ctx) {
+    val a = c.app
+    var name by remember { mutableStateOf(a.name) }
+    var about by remember { mutableStateOf(a.about) }
+    var gender by remember { mutableStateOf(a.gender) }
+    var photo by remember { mutableStateOf(a.photo) }
+    fun pickPhoto() { startImageFlow(c, "Foto do perfil", true) { p -> photo = p } }
+    BottomSheet(onDismiss = { c.close() }) {
+        Column(modifier = Modifier.heightIn(max = 620.dp).verticalScroll(rememberScrollState())) {
+            T("Editar perfil", 20f, true, S.TX, Modifier.fillMaxWidth(), center = true)
+            Column(modifier = Modifier.fillMaxWidth().padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(modifier = Modifier.clip(CircleShape).clickable { pickPhoto() }) {
+                    Avatar(if (photo.isNotEmpty()) CoverStore.artFor(photo) - 1 else 1, 96.dp, ring = false)
+                    Box(
+                        modifier = Modifier.align(Alignment.BottomEnd).size(30.dp).clip(CircleShape).background(PinkBrush),
+                        contentAlignment = Alignment.Center
+                    ) { Ic(Ico.Edit, 16.dp, Color.White) }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Box(modifier = Modifier.clickable { pickPhoto() }) { T("Trocar foto", 14f, true, Color(0xFFF3B678)) }
+                    if (photo.isNotEmpty()) Box(modifier = Modifier.clickable { photo = "" }) { T("Remover", 14f, true, S.MU) }
+                }
+            }
+            T("NOME", 12f, true, S.MU, Modifier.padding(top = 12.dp, bottom = 6.dp))
+            InputField(name, { name = it }, "Como devemos te chamar?")
+            T("SOBRE VOCÊ", 12f, true, S.MU, Modifier.padding(top = 12.dp, bottom = 6.dp))
+            InputField(about, { about = it }, "Fale um pouco sobre você")
+            T("GÊNERO", 12f, true, S.MU, Modifier.padding(top = 14.dp, bottom = 8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PinkChip("Feminino", gender == "f") { gender = "f" }
+                PinkChip("Masculino", gender == "m") { gender = "m" }
+                PinkChip("Outro", gender == "o") { gender = "o" }
+            }
+            Spacer(Modifier.height(22.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GhostButton("Cancelar", modifier = Modifier.weight(1f)) { c.close() }
+                PinkButton("Salvar", modifier = Modifier.weight(1f)) {
+                    if (name.isNotBlank()) a.name = name.trim()
+                    a.about = about.trim()
+                    a.gender = gender
+                    a.photo = photo
+                    a.syncMe()
+                    a.save()
+                    c.close()
+                    c.toast("Perfil atualizado")
+                }
             }
         }
     }

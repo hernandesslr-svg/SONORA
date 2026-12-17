@@ -58,12 +58,14 @@ fun HomeScreen(c: Ctx) {
         Section("Feito para você", onAll = { c.nav.open("list", "made") }, all = "Ver tudo")
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(Catalog.made) { p ->
+                val on = c.player.current != null && c.player.queue.toList() == p.trackIds
                 Box(
                     modifier = Modifier.width(150.dp).height(215.dp).clip(CardShape).border(1.dp, S.LN, CardShape).clickable { c.openPlaylist(p.id) }
                 ) {
                     Art(p.art, Modifier.fillMaxWidth().height(215.dp), CardShape)
                     Box(modifier = Modifier.fillMaxWidth().height(215.dp).background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0xCC000000))))
-                    Box(modifier = Modifier.align(Alignment.Center).padding(top = 20.dp).clickable { c.player.playList(p.trackIds) }) { PlayBadge(40.dp) }
+                    if (on) Box(modifier = Modifier.align(Alignment.TopStart).padding(10.dp)) { NowBars(c.player.playing, 20.dp, Color.White) }
+                    Box(modifier = Modifier.align(Alignment.Center).padding(top = 20.dp).clickable { if (on) c.player.toggle() else c.player.playList(p.trackIds) }) { PlayBadge(40.dp, pause = on && c.player.playing) }
                     Column(modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)) {
                         T(p.title, 18f, true, S.TX, maxLines = 2)
                         T(p.desc, 13f, false, Color(0xFFE6E0EE), maxLines = 2)
@@ -76,7 +78,9 @@ fun HomeScreen(c: Ctx) {
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(again) { id ->
                 val t = Catalog.track(id)
-                if (t != null) CoverCard(t.art, t.title, Catalog.artist(t.artistId)?.name ?: "", 112) { c.player.playList(again, again.indexOf(id)) }
+                if (t != null) CoverCard(t.art, t.title, Catalog.artist(t.artistId)?.name ?: "", 112, nowPlaying = if (c.player.current?.id == id) c.player.playing else null) {
+                    if (c.player.current?.id == id) c.player.toggle() else c.player.playList(again, again.indexOf(id))
+                }
             }
         }
         if (c.app.myTracks.isNotEmpty()) {
@@ -85,7 +89,9 @@ fun HomeScreen(c: Ctx) {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(mine) { id ->
                     val t = Catalog.track(id)
-                    if (t != null) CoverCard(t.art, t.title, "Publicada por você", 112) { c.player.playList(mine, mine.indexOf(id)) }
+                    if (t != null) CoverCard(t.art, t.title, "Publicada por você", 112, nowPlaying = if (c.player.current?.id == id) c.player.playing else null) {
+                        if (c.player.current?.id == id) c.player.toggle() else c.player.playList(mine, mine.indexOf(id))
+                    }
                 }
             }
         }
@@ -118,7 +124,8 @@ private fun ClipView(c: Ctx, path: String) {
             b?.asImageBitmap()
         } catch (_: Exception) { null }
     }
-    Box(modifier = Modifier.padding(horizontal = 10.dp).fillMaxWidth().aspectRatio(1.78f).clip(RoundedCornerShape(12.dp)).background(Color.Black)) {
+    val ratio = if (thumb != null && thumb.height > 0) (thumb.width.toFloat() / thumb.height).coerceIn(0.5f, 2.4f) else 1.78f
+    Box(modifier = Modifier.padding(horizontal = 10.dp).fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(12.dp))) {
         if (playing) {
             androidx.compose.ui.viewinterop.AndroidView(
                 factory = { ctx ->
@@ -171,7 +178,7 @@ private fun PostCard(c: Ctx, p: Post) {
         T(p.text, 16f, false, S.TX, Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
         if (p.trackId != null) {
             val t = Catalog.track(p.trackId)
-            Art(artist.art + 1, Modifier.padding(horizontal = 10.dp).fillMaxWidth().aspectRatio(1.75f).clickable { c.player.playList(listOf(p.trackId)) }, RoundedCornerShape(12.dp)) {
+            Art(t?.art ?: (artist.art + 1), Modifier.padding(horizontal = 10.dp).fillMaxWidth().aspectRatio(1.75f).clickable { c.player.playList(listOf(p.trackId)) }, RoundedCornerShape(12.dp)) {
                 Box(modifier = Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) { PlayBadge(64.dp) }
                 if (t != null) T(t.title, 16f, true, Color.White, Modifier.align(Alignment.BottomStart).padding(12.dp), maxLines = 1)
                 Box(modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x99000000)).padding(horizontal = 8.dp, vertical = 3.dp)) {

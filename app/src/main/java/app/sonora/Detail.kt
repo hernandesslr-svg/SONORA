@@ -397,7 +397,7 @@ fun SettingsScreen(c: Ctx) {
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(cardShape).background(S.CARD).border(1.dp, S.LN, cardShape).padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Avatar(1, 64.dp)
+            Avatar(c.app.avatarIndex, 64.dp)
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 T(c.app.name, 22f, true, S.TX, maxLines = 1)

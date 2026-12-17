@@ -58,6 +58,8 @@ class Nav {
 class Host {
     var sheet by mutableStateOf<Sheet?>(null)
     var toast by mutableStateOf<String?>(null)
+    // Tela cheia por cima de tudo (galeria e editores de foto e vídeo).
+    var full by mutableStateOf<(@Composable () -> Unit)?>(null)
 }
 
 class Ctx(val context: Context, val app: AppState, val player: Player, val nav: Nav, val host: Host) {
@@ -117,7 +119,7 @@ fun DetailBar(c: Ctx, title: String = "", right: @Composable () -> Unit = {}) {
 fun AvatarBtn(c: Ctx) {
     Box(
         modifier = Modifier.padding(start = 2.dp, end = 4.dp).clip(CircleShape).clickable { c.nav.open("profile") }
-    ) { Avatar(1, 46.dp) }
+    ) { Avatar(c.app.avatarIndex, 46.dp) }
 }
 
 // Botão redondo laranja "+": só aparece para contas de artista e abre a tela de publicar.
@@ -154,9 +156,13 @@ fun TrackRow(c: Ctx, id: String, queue: List<String>, index: Int? = null, onRemo
             .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (index != null) T("${index + 1}", 15f, false, if (cur) S.PINK else S.MU, Modifier.width(28.dp))
+        if (index != null) {
+            Box(modifier = Modifier.width(28.dp), contentAlignment = Alignment.CenterStart) {
+                if (cur) NowBars(c.player.playing, 20.dp, S.PINK) else T("${index + 1}", 15f, false, S.MU)
+            }
+        }
         Art(t.art, Modifier.size(52.dp), RoundedCornerShape(8.dp)) {
-            if (cur && c.player.playing) Ic(Ico.Wave, 24.dp, Color.White)
+            if (cur && index == null) NowBars(c.player.playing, 24.dp, Color.White)
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -182,10 +188,11 @@ fun TrackRow(c: Ctx, id: String, queue: List<String>, index: Int? = null, onRemo
 
 // Capa quadrada com título e subtítulo embaixo (álbuns, playlists...).
 @Composable
-fun CoverCard(art: Int, title: String, sub: String, width: Int = 150, circle: Boolean = false, onClick: () -> Unit) {
+fun CoverCard(art: Int, title: String, sub: String, width: Int = 150, circle: Boolean = false, nowPlaying: Boolean? = null, onClick: () -> Unit) {
     Column(modifier = Modifier.width(width.dp).clip(RoundedCornerShape(14.dp)).clickable { onClick() }) {
         Art(art, Modifier.fillMaxWidth().aspectRatio(1f), if (circle) CircleShape else RoundedCornerShape(14.dp)) {
-            if (!circle) PlayBadge(32.dp, Modifier.align(Alignment.BottomEnd).padding(8.dp))
+            if (nowPlaying != null) Box(modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) { NowBars(nowPlaying, 18.dp, Color.White) }
+            if (!circle) PlayBadge(32.dp, Modifier.align(Alignment.BottomEnd).padding(8.dp), pause = nowPlaying == true)
         }
         T(title, 16f, true, S.TX, Modifier.padding(top = 6.dp), maxLines = 1, center = circle)
         T(sub, 14f, false, S.MU, maxLines = 1, center = circle)

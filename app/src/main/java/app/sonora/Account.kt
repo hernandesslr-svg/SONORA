@@ -7,6 +7,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -114,6 +117,7 @@ fun AuthScreen(c: Ctx) {
     var pass by remember { mutableStateOf("") }
     var type by remember { mutableStateOf("user") }
     var genre by remember { mutableStateOf("Pop") }
+    var gender by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     val create = mode == "Criar conta"
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -153,7 +157,7 @@ fun AuthScreen(c: Ctx) {
         if (!m.contains("@") || !m.substringAfter("@").contains(".")) { error = "Digite um e-mail válido."; return }
         if (create) {
             if (pass.length < 6) { error = "A senha precisa ter pelo menos 6 caracteres."; return }
-            val r = c.app.register(name, m, pass, type, genre)
+            val r = c.app.register(name, m, pass, type, genre, gender.ifEmpty { "o" })
             error = r ?: ""
             if (r == null) c.toast("Conta criada. Bem-vindo(a)!")
         } else {
@@ -211,6 +215,12 @@ fun AuthScreen(c: Ctx) {
                     password = true, ime = ImeAction.Done, onDone = { submit() }
                 )
                 if (create) {
+                    T("Gênero", 13f, true, S.MU, Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PinkChip("Feminino", gender == "f") { gender = "f" }
+                        PinkChip("Masculino", gender == "m") { gender = "m" }
+                        PinkChip("Outro", gender == "o") { gender = "o" }
+                    }
                     T("Tipo de perfil", 13f, true, S.MU, Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         TypePill("Usuário", "Só ouço", Ico.Headphones, type == "user", Modifier.weight(1f)) { type = "user" }
@@ -270,7 +280,7 @@ fun ProfileScreen(c: Ctx) {
     Page(glow = true) {
         DetailBar(c, "Perfil") { IconBtn(Ico.Gear, onClick = { c.nav.open("settings") }) }
         Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Avatar(1, 104.dp)
+            Avatar(a.avatarIndex, 104.dp)
             Row(modifier = Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 T(a.name, 26f, true, S.TX, maxLines = 1)
                 if (a.isVerifiedArtist) {
@@ -282,6 +292,13 @@ fun ProfileScreen(c: Ctx) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (a.isArtist) PinkBrush else NeutralBrush).padding(horizontal = 10.dp, vertical = 2.dp)) {
                     T(if (a.isArtist) "Artista" else "Usuário", 12f, true, Color.White)
+                }
+                if (a.isArtist) {
+                    Spacer(Modifier.width(8.dp))
+                    val vs = RoundedCornerShape(10.dp)
+                    Box(modifier = Modifier.clip(vs).border(1.dp, Color(0xFFE5834F), vs).background(Color(0x1FE5834F)).padding(horizontal = 10.dp, vertical = 2.dp)) {
+                        T(a.verifiedWord, 12f, true, Color(0xFFF3B678))
+                    }
                 }
             }
         }
@@ -328,7 +345,7 @@ fun ProfileScreen(c: Ctx) {
                 T("Você ainda não publicou nada. Toque em Publicar para enviar a primeira música.", 15f, false, S.MU, Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
             }
             val ids = a.myTracks.map { it.id }
-            ids.forEachIndexed { i, id -> TrackRow(c, id, ids, i, onRemove = { a.removeTrack(id); c.toast("Música removida") }) }
+            ids.forEachIndexed { i, id -> TrackRow(c, id, ids, i) }
             Section("Suas publicações")
             if (a.myPosts.isEmpty()) {
                 T("Suas publicações no Mix aparecem aqui.", 15f, false, S.MU, Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
@@ -442,19 +459,17 @@ fun PublishScreen(c: Ctx) {
             if (title.isBlank()) title = fileName.substringBeforeLast('.')
         }
     }
-    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            val p = copyIn(ctx, uri, "covers", "jpg")
-            if (p.isNotEmpty()) coverPath = p else c.toast("Não consegui abrir essa imagem.")
-        }
-    }
-    val clipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            clipUri = uri
-            val nm = nameOf(ctx, uri)
-            clipName = if (nm.isBlank()) "vídeo escolhido" else nm
-            if (clipTitle.isBlank()) clipTitle = clipName.substringBeforeLast('.')
-        }
+    var clipStart by remember { mutableStateOf(0L) }
+    var clipEnd by remember { mutableStateOf(0L) }
+    var clipTotal by remember { mutableStateOf(0L) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    fun pickCover() { startImageFlow(c, "Capa", false) { p -> coverPath = p } }
+    val clipDone: (android.net.Uri, Long, Long, Long) -> Unit = { u, s0, e0, t0 ->
+        clipUri = u
+        clipStart = s0; clipEnd = e0; clipTotal = t0
+        val nm = nameOf(ctx, u)
+        clipName = if (nm.isBlank()) "vídeo escolhido" else nm
+        if (clipTitle.isBlank()) clipTitle = clipName.substringBeforeLast('.')
     }
 
     Page(glow = true) {
@@ -483,9 +498,15 @@ fun PublishScreen(c: Ctx) {
             }
             Label("Capa")
             Row(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Art(if (coverPath.isNotEmpty()) CoverStore.artFor(coverPath) else randomCover, Modifier.size(84.dp), RoundedCornerShape(14.dp))
+                Box(modifier = Modifier.size(84.dp).clickable { pickCover() }) {
+                    Art(if (coverPath.isNotEmpty()) CoverStore.artFor(coverPath) else randomCover, Modifier.fillMaxSize(), RoundedCornerShape(14.dp))
+                    Box(
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).size(26.dp).clip(CircleShape).background(PinkBrush),
+                        contentAlignment = Alignment.Center
+                    ) { Ic(Ico.Edit, 14.dp, Color.White) }
+                }
                 Spacer(Modifier.width(14.dp))
-                PinkButton("Escolher da galeria", modifier = Modifier.weight(1f)) { coverPicker.launch(arrayOf("image/*")) }
+                PinkButton("Escolher da galeria", modifier = Modifier.weight(1f)) { pickCover() }
             }
             Label("Título")
             Box(modifier = Modifier.padding(horizontal = 16.dp)) { InputField(title, { title = it }, "Nome da música") }
@@ -526,13 +547,19 @@ fun PublishScreen(c: Ctx) {
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(dash)
                     .border(1.5.dp, if (clipUri == null) Color(0xFF5A5565) else S.PINK, dash)
-                    .clickable { clipPicker.launch(arrayOf("video/*")) }.padding(vertical = 26.dp, horizontal = 16.dp),
+                    .clickable { if (clipUri == null) startClipFlow(c, clipDone) }.padding(vertical = 26.dp, horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Ic(if (clipUri == null) Ico.Live else Ico.Check, 34.dp, if (clipUri == null) S.TX else S.PINK)
                 Spacer(Modifier.height(8.dp))
                 T(if (clipUri == null) "Poste seu clipe no Mix" else clipName, 17f, true, S.TX, maxLines = 1, center = true)
-                T(if (clipUri == null) "Toque para escolher o vídeo na galeria" else "Toque para trocar", 13f, false, S.MU, center = true)
+                T(if (clipUri == null) "Toque para escolher o vídeo na galeria" else mmss(((clipEnd - clipStart) / 1000).toInt()) + " de " + mmss((clipTotal / 1000).toInt()) + " · máximo 5:30", 13f, false, S.MU, center = true)
+            }
+            if (clipUri != null) {
+                Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GhostButton("Editar vídeo", modifier = Modifier.weight(1f)) { clipUri?.let { startClipEdit(c, it, clipDone) } }
+                    GhostButton("Trocar vídeo", modifier = Modifier.weight(1f)) { startClipFlow(c, clipDone) }
+                }
             }
             Label("Título do clipe")
             Box(modifier = Modifier.padding(horizontal = 16.dp)) { InputField(clipTitle, { clipTitle = it }, "Nome do clipe") }
@@ -546,15 +573,25 @@ fun PublishScreen(c: Ctx) {
                     else if (clipTitle.isBlank()) c.toast("Dê um título para o clipe.")
                     else {
                         busy = true
-                        val path = copyIn(ctx, cu, "clips", extOf(clipName, "mp4"))
-                        if (path.isEmpty()) {
-                            busy = false
-                            c.toast("Não consegui ler esse vídeo.")
-                        } else {
-                            val txt = if (clipCaption.isBlank()) clipTitle.trim() else clipTitle.trim() + "\n" + clipCaption.trim()
-                            c.app.publishPost("Clipe", txt, null, path)
-                            c.toast("Clipe publicado no Mix!")
-                            c.nav.goTab(Tab.Mix)
+                        scope.launch {
+                            val trimmed = clipStart > 500L || clipEnd < clipTotal - 500L
+                            val path = withContext(Dispatchers.IO) {
+                                if (trimmed) {
+                                    val d = java.io.File(ctx.filesDir, "clips"); d.mkdirs()
+                                    val o = java.io.File(d, System.currentTimeMillis().toString() + "_cut.mp4").absolutePath
+                                    if (trimVideo(ctx, cu, clipStart, clipEnd, o)) o
+                                    else if (clipTotal <= CLIP_MAX_MS) copyIn(ctx, cu, "clips", extOf(clipName, "mp4")) else ""
+                                } else copyIn(ctx, cu, "clips", extOf(clipName, "mp4"))
+                            }
+                            if (path.isEmpty()) {
+                                busy = false
+                                c.toast("Não consegui preparar esse vídeo.")
+                            } else {
+                                val txt = if (clipCaption.isBlank()) clipTitle.trim() else clipTitle.trim() + "\n" + clipCaption.trim()
+                                c.app.publishPost("Clipe", txt, null, path)
+                                c.toast("Clipe publicado no Mix!")
+                                c.nav.goTab(Tab.Mix)
+                            }
                         }
                     }
                 }

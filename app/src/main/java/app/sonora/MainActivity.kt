@@ -158,6 +158,7 @@ fun SonoraApp(app: AppState, player: Player) {
             }
         }
         SheetHost(c)
+        host.full?.invoke()
         val msg = host.toast
         if (msg != null) {
             Box(

@@ -37,6 +37,12 @@ class AppState(private val ctx: Context) {
     val isArtist: Boolean get() = accountType == "artist"
     // Selo de verificado: aparece automaticamente, só em conta de artista.
     val isVerifiedArtist: Boolean get() = isArtist
+    // Gênero (f, m ou o) decide se aparece "Verificada" ou "Verificado".
+    var gender by mutableStateOf("o")
+    var about by mutableStateOf("")
+    var photo by mutableStateOf("")
+    val verifiedWord: String get() = if (gender == "f") "Verificada" else "Verificado"
+    val avatarIndex: Int get() = if (photo.isNotEmpty()) CoverStore.artFor(photo) - 1 else 1
 
     val liked = mutableStateListOf<String>()
     val recents = mutableStateListOf<String>()
@@ -76,6 +82,8 @@ class AppState(private val ctx: Context) {
             unread = o.optInt("unread", 3)
             accountType = o.optString("accountType", "")
             artistGenre = o.optString("artistGenre", "Pop")
+            gender = o.optString("gender", "o"); about = o.optString("about", ""); photo = o.optString("photo", "")
+            if (photo.isNotEmpty() && !java.io.File(photo).exists()) photo = ""
             val mt = o.optJSONArray("myTracks")
             if (mt != null) for (i in 0 until mt.length()) {
                 val t = mt.getJSONObject(i)
@@ -118,6 +126,7 @@ class AppState(private val ctx: Context) {
         o.put("unread", unread)
         o.put("accountType", accountType)
         o.put("artistGenre", artistGenre)
+        o.put("gender", gender); o.put("about", about); o.put("photo", photo)
         val mt = JSONArray()
         myTracks.forEach { t ->
             val to = JSONObject()
@@ -162,7 +171,7 @@ class AppState(private val ctx: Context) {
     fun syncMe() {
         Catalog.extra.clear()
         if (isArtist || myTracks.isNotEmpty()) {
-            Catalog.me = Artist("me", name, artistGenre, 1, "Artista no SONORA.", "0")
+            Catalog.me = Artist("me", name, artistGenre, avatarIndex, if (about.isBlank()) "Artista no SONORA." else about, "0")
             Catalog.extra.addAll(myTracks)
         } else Catalog.me = null
     }
@@ -183,6 +192,11 @@ class AppState(private val ctx: Context) {
     }
 
     fun removeTrack(id: String) {
+        myTracks.firstOrNull { it.id == id }?.let { t ->
+            try { if (t.file.isNotEmpty()) java.io.File(t.file).delete() } catch (_: Exception) { }
+            try { if (t.cover.isNotEmpty()) java.io.File(t.cover).delete() } catch (_: Exception) { }
+        }
+        myPosts.removeAll { it.trackId == id }
         myTracks.removeAll { it.id == id }
         liked.remove(id); recents.remove(id); downloads.remove(id)
         playlists.forEach { it.tracks.remove(id) }
@@ -217,14 +231,14 @@ class AppState(private val ctx: Context) {
 
     // Limpa tudo da memória (a conta atual continua guardada no aparelho).
     private fun wipe() {
-        accountType = ""; artistGenre = "Pop"; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
+        accountType = ""; artistGenre = "Pop"; gender = "o"; about = ""; photo = ""; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
         name = "João"; premium = false; hadPremium = false; plan = "Mensal"; quality = "Normal"; unread = 3
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
         followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear()
     }
 
     // Cria a conta e já entra. Devolve a mensagem de erro, ou null se deu certo.
-    fun register(nm: String, mail: String, pass: String, type: String, genre: String): String? {
+    fun register(nm: String, mail: String, pass: String, type: String, genre: String, gen: String = "o"): String? {
         val e = mail.trim().lowercase()
         val acc = accounts()
         if (acc.has(e)) return "Já existe uma conta com esse e-mail. Toque em Entrar."
@@ -233,7 +247,7 @@ class AppState(private val ctx: Context) {
         accPrefs.edit().putString("accounts", acc.toString()).putString("session", e).apply()
         wipe()
         email = e
-        name = nm.trim(); accountType = type; artistGenre = genre
+        name = nm.trim(); accountType = type; artistGenre = genre; gender = gen
         followed.addAll(listOf("luna", "rafa"))
         liked.addAll(listOf("t0", "t28", "t24"))
         syncMe()
@@ -364,6 +378,25 @@ class Player(private val app: AppState) {
             adLeft = 0f
             playing = true
             engine.setPlaying(true)
+        }
+    }
+
+    // Tira da fila uma música que foi apagada.
+    fun dropTrack(id: String) {
+        val i = queue.indexOf(id)
+        if (i < 0) return
+        val wasCurrent = i == index
+        queue.removeAt(i)
+        if (i < index) index--
+        if (wasCurrent) {
+            if (queue.isEmpty()) {
+                index = -1; playing = false; pos = 0f
+                engine.setPlaying(false)
+            } else {
+                startAt(index.coerceIn(0, queue.size - 1))
+                playing = false
+                engine.setPlaying(false)
+            }
         }
     }
 

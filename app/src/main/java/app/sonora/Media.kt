@@ -1,0 +1,570 @@
+package app.sonora
+
+import android.Manifest
+import android.content.ContentUris
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
+import android.media.MediaMuxer
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+const val CLIP_MAX_MS = 330_000L
+private const val CLIP_MIN_MS = 5_000L
+
+// ---------- Fluxos (galeria -> editor), mostrados em tela cheia por cima de tudo ----------
+
+private class ImageFlow(val c: Ctx, val title: String, val circle: Boolean, val onDone: (String) -> Unit) {
+    fun gallery() {
+        c.host.full = { GalleryPicker(false, title, { c.host.full = null }, { u -> editor(u) }) }
+    }
+    fun editor(uri: Uri) {
+        c.host.full = {
+            PhotoEditor(uri, circle, { c.host.full = null }, { gallery() }, { p -> c.host.full = null; onDone(p) })
+        }
+    }
+}
+
+fun startImageFlow(c: Ctx, title: String, circle: Boolean, onDone: (String) -> Unit) {
+    ImageFlow(c, title, circle, onDone).gallery()
+}
+
+private class ClipFlow(val c: Ctx, val onDone: (Uri, Long, Long, Long) -> Unit) {
+    fun gallery() {
+        c.host.full = { GalleryPicker(true, "Escolher vídeo", { c.host.full = null }, { u -> editor(u) }) }
+    }
+    fun editor(uri: Uri) {
+        c.host.full = {
+            ClipEditor(uri, { c.host.full = null }, { s, e, t -> c.host.full = null; onDone(uri, s, e, t) })
+        }
+    }
+}
+
+fun startClipFlow(c: Ctx, onDone: (Uri, Long, Long, Long) -> Unit) { ClipFlow(c, onDone).gallery() }
+fun startClipEdit(c: Ctx, uri: Uri, onDone: (Uri, Long, Long, Long) -> Unit) { ClipFlow(c, onDone).editor(uri) }
+
+// ---------- Galeria ----------
+
+private class GItem(val uri: Uri, val durMs: Long)
+
+private fun queryMedia(ctx: Context, video: Boolean): List<GItem> {
+    val base = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+    val cols = if (video) arrayOf(MediaStore.MediaColumns._ID, MediaStore.Video.Media.DURATION) else arrayOf(MediaStore.MediaColumns._ID)
+    val out = ArrayList<GItem>()
+    try {
+        ctx.contentResolver.query(base, cols, null, null, MediaStore.MediaColumns.DATE_ADDED + " DESC")?.use { cur ->
+            val idI = cur.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+            val dI = if (video) cur.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION) else -1
+            while (cur.moveToNext() && out.size < 900) {
+                out.add(GItem(ContentUris.withAppendedId(base, cur.getLong(idI)), if (dI >= 0) cur.getLong(dI) else 0L))
+            }
+        }
+    } catch (_: Exception) { }
+    return out
+}
+
+@Suppress("DEPRECATION")
+private fun thumbOf(ctx: Context, uri: Uri, video: Boolean): ImageBitmap? {
+    return try {
+        if (Build.VERSION.SDK_INT >= 29) {
+            ctx.contentResolver.loadThumbnail(uri, android.util.Size(320, 320), null).asImageBitmap()
+        } else {
+            val id = ContentUris.parseId(uri)
+            val b = if (video) MediaStore.Video.Thumbnails.getThumbnail(ctx.contentResolver, id, MediaStore.Video.Thumbnails.MINI_KIND, null)
+            else MediaStore.Images.Thumbnails.getThumbnail(ctx.contentResolver, id, MediaStore.Images.Thumbnails.MINI_KIND, null)
+            b?.asImageBitmap()
+        }
+    } catch (_: Exception) { null }
+}
+
+@Composable
+fun GalleryPicker(video: Boolean, title: String, onClose: () -> Unit, onNext: (Uri) -> Unit) {
+    val ctx = LocalContext.current
+    BackHandler { onClose() }
+    val perm = if (Build.VERSION.SDK_INT >= 33) {
+        if (video) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_MEDIA_IMAGES
+    } else Manifest.permission.READ_EXTERNAL_STORAGE
+    var granted by remember { mutableStateOf(ctx.checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
+    var denied by remember { mutableStateOf(false) }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        granted = ok
+        if (!ok) denied = true
+    }
+    val fallback = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) onNext(uri) else onClose()
+    }
+    LaunchedEffect(Unit) { if (!granted) permLauncher.launch(perm) }
+    LaunchedEffect(denied) {
+        if (denied) {
+            val kind = if (video) ActivityResultContracts.PickVisualMedia.VideoOnly else ActivityResultContracts.PickVisualMedia.ImageOnly
+            fallback.launch(PickVisualMediaRequest(kind))
+        }
+    }
+    var items by remember { mutableStateOf<List<GItem>>(emptyList()) }
+    var loaded by remember { mutableStateOf(false) }
+    LaunchedEffect(granted) {
+        if (granted) {
+            items = withContext(Dispatchers.IO) { queryMedia(ctx, video) }
+            loaded = true
+        }
+    }
+    var sel by remember { mutableStateOf<Uri?>(null) }
+
+    Column(modifier = Modifier.fillMaxSize().background(S.BG).statusBarsPadding()) {
+        Row(modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.size(44.dp).clip(CircleShape).clickable { onClose() }, contentAlignment = Alignment.Center) { Ic(Ico.Close, 22.dp, S.TX) }
+            T(title, 18f, true, S.TX, Modifier.weight(1f).padding(start = 4.dp))
+            val on = sel != null
+            Box(
+                modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable(enabled = on) { sel?.let { onNext(it) } }.padding(horizontal = 14.dp, vertical = 10.dp)
+            ) { T("Avançar", 16f, true, if (on) Color(0xFFFF9A2E) else S.MU) }
+        }
+        if (loaded && items.isEmpty()) {
+            T(if (video) "Nenhum vídeo encontrado." else "Nenhuma foto encontrada.", 15f, false, S.MU, Modifier.padding(24.dp))
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            modifier = Modifier.weight(1f).fillMaxWidth().navigationBarsPadding(),
+            contentPadding = PaddingValues(1.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            items(items, key = { it.uri.toString() }) { g ->
+                val thumb by produceState<ImageBitmap?>(null, g.uri) { value = withContext(Dispatchers.IO) { thumbOf(ctx, g.uri, video) } }
+                val on = sel == g.uri
+                Box(
+                    modifier = Modifier.aspectRatio(1f).background(Color(0xFF1E1B24)).clickable { sel = if (on) null else g.uri }
+                ) {
+                    val tb = thumb
+                    if (tb != null) Image(bitmap = tb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    if (video && g.durMs > 0) {
+                        Box(modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(6.dp)).background(Color(0x99000000)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                            T(mmss((g.durMs / 1000).toInt()), 12f, true, Color.White)
+                        }
+                    }
+                    if (on) {
+                        Box(modifier = Modifier.fillMaxSize().border(3.dp, Color(0xFFFF9A2E)))
+                        Box(
+                            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).clip(CircleShape).background(PinkBrush),
+                            contentAlignment = Alignment.Center
+                        ) { Ic(Ico.Check, 16.dp, Color.White) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------- Editor de foto (capa e perfil) ----------
+
+private fun decodeUri(ctx: Context, uri: Uri, max: Int): Bitmap? {
+    return try {
+        val o = BitmapFactory.Options()
+        o.inJustDecodeBounds = true
+        ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) }
+        var s = 1
+        while (o.outWidth / (s * 2) >= max && o.outHeight / (s * 2) >= max) s *= 2
+        val o2 = BitmapFactory.Options()
+        o2.inSampleSize = s
+        val b = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o2) } ?: return null
+        var deg = 0
+        try {
+            ctx.contentResolver.openInputStream(uri)?.use { ins ->
+                val ex = android.media.ExifInterface(ins)
+                deg = when (ex.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
+                    android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                    android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                    android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                    else -> 0
+                }
+            }
+        } catch (_: Exception) { }
+        if (deg == 0) b else {
+            val m = android.graphics.Matrix()
+            m.postRotate(deg.toFloat())
+            Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, true)
+        }
+    } catch (_: Exception) { null }
+}
+
+@Composable
+fun PhotoEditor(uri: Uri, circle: Boolean, onCancel: () -> Unit, onChange: () -> Unit, onSave: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    BackHandler { onCancel() }
+    val bmp by produceState<Bitmap?>(null, uri) { value = withContext(Dispatchers.IO) { decodeUri(ctx, uri, 2048) } }
+    var zoom by remember { mutableStateOf(1f) }
+    var ox by remember { mutableStateOf(0f) }
+    var oy by remember { mutableStateOf(0f) }
+    var saving by remember { mutableStateOf(false) }
+    val dens = LocalDensity.current
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        val w = constraints.maxWidth.toFloat()
+        val h = constraints.maxHeight.toFloat()
+        val fW = if (circle) minOf(w, with(dens) { 320.dp.toPx() }) else w
+        val fH = if (circle) fW else h
+        val b = bmp
+        if (b != null) {
+            val base = maxOf(fW / b.width, fH / b.height)
+            val img = remember(b) { b.asImageBitmap() }
+            fun clampAll() {
+                zoom = zoom.coerceIn(1f, 5f)
+                val mx = maxOf(0f, (b.width * base * zoom - fW) / 2f)
+                val my = maxOf(0f, (b.height * base * zoom - fH) / 2f)
+                ox = ox.coerceIn(-mx, mx)
+                oy = oy.coerceIn(-my, my)
+            }
+            Canvas(
+                modifier = Modifier.fillMaxSize().pointerInput(b, fW, fH) {
+                    detectTransformGestures { _, pan, z, _ ->
+                        zoom *= z
+                        ox += pan.x
+                        oy += pan.y
+                        clampAll()
+                    }
+                }
+            ) {
+                val dw = b.width * base * zoom
+                val dh = b.height * base * zoom
+                drawImage(
+                    img,
+                    dstOffset = IntOffset((w / 2f + ox - dw / 2f).toInt(), (h / 2f + oy - dh / 2f).toInt()),
+                    dstSize = IntSize(dw.toInt(), dh.toInt()),
+                    filterQuality = FilterQuality.Medium
+                )
+                if (circle) {
+                    val p = Path()
+                    p.fillType = PathFillType.EvenOdd
+                    p.addRect(Rect(0f, 0f, w, h))
+                    p.addOval(Rect(Offset(w / 2f, h / 2f), fW / 2f))
+                    drawPath(p, Color(0xCC000000))
+                    drawCircle(Color(0xCCFFFFFF), radius = fW / 2f, center = Offset(w / 2f, h / 2f), style = Stroke(2.dp.toPx()))
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp).height(52.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { onCancel() }.padding(horizontal = 14.dp, vertical = 10.dp)) { T("Cancelar", 16f, true, Color.White) }
+                Spacer(Modifier.weight(1f))
+                Box(
+                    modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable(enabled = !saving) {
+                        saving = true
+                        scope.launch {
+                            val path = withContext(Dispatchers.IO) {
+                                try {
+                                    val outW = if (circle) 800 else 1080
+                                    val outH = if (circle) 800 else (1080f * h / w).toInt().coerceIn(1080, 2400)
+                                    val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+                                    val f = outW / fW
+                                    val m = android.graphics.Matrix()
+                                    m.postTranslate(-b.width / 2f, -b.height / 2f)
+                                    m.postScale(base * zoom * f, base * zoom * f)
+                                    m.postTranslate(outW / 2f + ox * f, outH / 2f + oy * f)
+                                    android.graphics.Canvas(out).drawBitmap(b, m, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+                                    val d = File(ctx.filesDir, if (circle) "photos" else "covers")
+                                    d.mkdirs()
+                                    val fl = File(d, System.currentTimeMillis().toString() + "_" + (0..9999).random() + ".jpg")
+                                    fl.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                                    fl.absolutePath
+                                } catch (_: Exception) { "" }
+                            }
+                            saving = false
+                            if (path.isNotEmpty()) onSave(path)
+                        }
+                    }.padding(horizontal = 14.dp, vertical = 10.dp)
+                ) { T(if (saving) "Salvando…" else "Salvar", 16f, true, Color(0xFFFF9A2E)) }
+            }
+            Column(
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (circle) {
+                    T("Arraste para centralizar", 14f, false, Color(0xCCFFFFFF), Modifier.padding(bottom = 14.dp))
+                }
+                Box(
+                    modifier = Modifier.clip(RoundedCornerShape(22.dp)).background(Color(0x99000000)).clickable { onChange() }.padding(horizontal = 20.dp, vertical = 11.dp)
+                ) { T("Trocar foto", 15f, true, Color.White) }
+            }
+        } else {
+            T("Abrindo…", 15f, false, S.MU, Modifier.align(Alignment.Center))
+        }
+    }
+}
+
+// ---------- Editor de vídeo (aparar até 5:30) ----------
+
+private fun videoDurationMs(ctx: Context, uri: Uri): Long {
+    return try {
+        val r = MediaMetadataRetriever()
+        r.setDataSource(ctx, uri)
+        val d = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        r.release()
+        d
+    } catch (_: Exception) { 0L }
+}
+
+private fun videoFrames(ctx: Context, uri: Uri, total: Long, n: Int): List<ImageBitmap> {
+    val out = ArrayList<ImageBitmap>()
+    try {
+        val r = MediaMetadataRetriever()
+        r.setDataSource(ctx, uri)
+        for (i in 0 until n) {
+            val us = (total * 1000L * (2 * i + 1) / (2 * n))
+            val f = r.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            if (f != null) {
+                val sc = 160f / f.height
+                out.add(Bitmap.createScaledBitmap(f, maxOf(1, (f.width * sc).toInt()), 160, true).asImageBitmap())
+            }
+        }
+        r.release()
+    } catch (_: Exception) { }
+    return out
+}
+
+@Composable
+fun ClipEditor(uri: Uri, onCancel: () -> Unit, onSave: (Long, Long, Long) -> Unit) {
+    val ctx = LocalContext.current
+    BackHandler { onCancel() }
+    val total by produceState(0L, uri) { value = withContext(Dispatchers.IO) { videoDurationMs(ctx, uri) } }
+    val frames by produceState<List<ImageBitmap>>(emptyList(), total) {
+        if (total > 0) value = withContext(Dispatchers.IO) { videoFrames(ctx, uri, total, 10) }
+    }
+    val maxF = if (total > 0) minOf(1f, CLIP_MAX_MS.toFloat() / total) else 1f
+    val minF = if (total > 0) minOf(maxF, CLIP_MIN_MS.toFloat() / total) else 0f
+    var a by remember { mutableStateOf(0f) }
+    var b by remember { mutableStateOf(-1f) }
+    if (b < 0f && total > 0) b = maxF
+    var playing by remember { mutableStateOf(false) }
+    var vv by remember { mutableStateOf<android.widget.VideoView?>(null) }
+    val endMs = rememberUpdatedState((b * total).toLong())
+    LaunchedEffect(playing, vv) {
+        while (playing && vv != null) {
+            delay(150)
+            val v = vv
+            if (v == null || v.currentPosition >= endMs.value) { playing = false; v?.pause() }
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().background(S.BG).statusBarsPadding()) {
+        Row(modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.size(44.dp).clip(CircleShape).clickable { onCancel() }, contentAlignment = Alignment.Center) { Ic(Ico.Back, 22.dp, S.TX) }
+            T("Editar vídeo", 18f, true, S.TX, Modifier.weight(1f).padding(start = 4.dp))
+            Box(
+                modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable(enabled = total > 0) {
+                    onSave((a * total).toLong(), (b * total).toLong(), total)
+                }.padding(horizontal = 14.dp, vertical = 10.dp)
+            ) { T("Salvar", 16f, true, Color(0xFFFF9A2E)) }
+        }
+        Box(
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp).fillMaxWidth().height(230.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF17151C)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (playing) {
+                AndroidView(
+                    factory = { x ->
+                        android.widget.VideoView(x).apply {
+                            setVideoURI(uri)
+                            setOnPreparedListener { seekTo((a * total).toInt()); start() }
+                            setOnCompletionListener { playing = false }
+                            setOnErrorListener { _, _, _ -> playing = false; true }
+                            vv = this
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                if (frames.isNotEmpty()) {
+                    val idx = (a * frames.size).toInt().coerceIn(0, frames.size - 1)
+                    Image(bitmap = frames[idx], contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                }
+                Box(modifier = Modifier.fillMaxSize().clickable { playing = true }, contentAlignment = Alignment.Center) { PlayBadge(52.dp) }
+            }
+        }
+        T("APARAR", 12f, true, S.MU, Modifier.padding(start = 18.dp, top = 20.dp, bottom = 8.dp))
+        BoxWithConstraints(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(64.dp)) {
+            val wpx = constraints.maxWidth.toFloat()
+            val dens = LocalDensity.current
+            val edge = with(dens) { 28.dp.toPx() }
+            val holder = remember { floatArrayOf(0f, 0f) } // 0: modo (1 esq, 2 dir, 3 meio), 1: deslocamento
+            Row(modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)).background(Color(0xFF17151C))) {
+                frames.forEach { f -> Image(bitmap = f, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).fillMaxSize()) }
+            }
+            Canvas(
+                modifier = Modifier.fillMaxSize().pointerInput(total, maxF, minF) {
+                    detectDragGestures(
+                        onDragStart = { p ->
+                            val x = p.x
+                            val xa = a * wpx
+                            val xb = b * wpx
+                            holder[0] = when {
+                                kotlin.math.abs(x - xa) <= edge && kotlin.math.abs(x - xa) <= kotlin.math.abs(x - xb) -> 1f
+                                kotlin.math.abs(x - xb) <= edge -> 2f
+                                x > xa && x < xb -> 3f
+                                else -> 0f
+                            }
+                        },
+                        onDrag = { change, drag ->
+                            change.consume()
+                            val dx = drag.x / wpx
+                            when (holder[0].toInt()) {
+                                1 -> a = (a + dx).coerceIn(maxOf(0f, b - maxF), b - minF)
+                                2 -> b = (b + dx).coerceIn(a + minF, minOf(1f, a + maxF))
+                                3 -> {
+                                    val wd = b - a
+                                    val na = (a + dx).coerceIn(0f, 1f - wd)
+                                    a = na
+                                    b = na + wd
+                                }
+                            }
+                        }
+                    )
+                }
+            ) {
+                val sw = size.width
+                val sh = size.height
+                val xa = a * sw
+                val xb = b * sw
+                drawRect(Color(0xAD000000), Offset(0f, 0f), Size(xa, sh))
+                drawRect(Color(0xAD000000), Offset(xb, 0f), Size(sw - xb, sh))
+                val orange = Color(0xFFFF9A2E)
+                val hw = 12.dp.toPx()
+                drawRoundRect(orange, Offset(xa, -4.dp.toPx()), Size(maxOf(hw * 2, xb - xa), sh + 8.dp.toPx()), CornerRadius(10.dp.toPx()), style = Stroke(3.dp.toPx()))
+                drawRoundRect(orange, Offset(xa, -4.dp.toPx()), Size(hw, sh + 8.dp.toPx()), CornerRadius(10.dp.toPx()))
+                drawRoundRect(orange, Offset(maxOf(xb - hw, xa + hw), -4.dp.toPx()), Size(hw, sh + 8.dp.toPx()), CornerRadius(10.dp.toPx()))
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            T(mmss(((b - a) * total / 1000f).toInt().coerceAtLeast(0)), 16f, true, Color(0xFFFF9A2E))
+            T(mmss((total / 1000).toInt()), 16f, true, S.MU)
+        }
+    }
+}
+
+// Corta o vídeo sem recodificar. Devolve false se o aparelho não conseguiu.
+fun trimVideo(ctx: Context, uri: Uri, startMs: Long, endMs: Long, outPath: String): Boolean {
+    var ex: MediaExtractor? = null
+    var mux: MediaMuxer? = null
+    var started = false
+    return try {
+        ex = MediaExtractor()
+        ex.setDataSource(ctx, uri, null)
+        mux = MediaMuxer(outPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        try {
+            val r = MediaMetadataRetriever()
+            r.setDataSource(ctx, uri)
+            val rot = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            r.release()
+            mux.setOrientationHint(rot)
+        } catch (_: Exception) { }
+        val map = HashMap<Int, Int>()
+        for (i in 0 until ex.trackCount) {
+            val f = ex.getTrackFormat(i)
+            val mime = f.getString(MediaFormat.KEY_MIME) ?: continue
+            if (mime.startsWith("video/") || mime.startsWith("audio/")) {
+                map[i] = mux.addTrack(f)
+                ex.selectTrack(i)
+            }
+        }
+        if (map.isEmpty()) return false
+        ex.seekTo(startMs * 1000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        mux.start()
+        started = true
+        val buf = java.nio.ByteBuffer.allocate(2 * 1024 * 1024)
+        val info = android.media.MediaCodec.BufferInfo()
+        val base = maxOf(0L, ex.sampleTime)
+        val endUs = endMs * 1000L
+        while (true) {
+            val size = ex.readSampleData(buf, 0)
+            if (size < 0) break
+            val t = ex.sampleTime
+            if (t > endUs) break
+            val tr = map[ex.sampleTrackIndex]
+            if (tr != null) {
+                info.set(0, size, maxOf(0L, t - base), ex.sampleFlags)
+                mux.writeSampleData(tr, buf, info)
+            }
+            ex.advance()
+        }
+        true
+    } catch (_: Exception) {
+        false
+    } finally {
+        try { ex?.release() } catch (_: Exception) { }
+        try { if (started) mux?.stop() } catch (_: Exception) { }
+        try { mux?.release() } catch (_: Exception) { }
+    }
+}

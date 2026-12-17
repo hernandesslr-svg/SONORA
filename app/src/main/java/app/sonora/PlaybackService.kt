@@ -111,7 +111,7 @@ class PlaybackService : Service() {
             return Notification.Action.Builder(Icon.createWithResource(this, icon), label, pi).build()
         }
         val cols = ARTS[(((t?.art ?: 0) % ARTS.size) + ARTS.size) % ARTS.size]
-        val bmp = CoverStore.rawBitmap(t?.art ?: 0, 512)?.let { Bitmap.createScaledBitmap(it, 512, 512, true) } ?: cover(cols)
+        val bmp = CoverStore.rawBitmap(t?.art ?: 0, 1024)?.let { Bitmap.createScaledBitmap(it, 1024, 460, true) } ?: cover(cols)
         val sess = ensureSession()
         sess.setMetadata(
             MediaMetadata.Builder()
@@ -179,14 +179,15 @@ class PlaybackService : Service() {
     }
 
     private fun cover(cols: List<Long>): Bitmap {
-        val size = 512
-        val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val w = 1024
+        val h = 460
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paint.shader = LinearGradient(
-            0f, 0f, size.toFloat(), size.toFloat(),
+            0f, 0f, w.toFloat(), h.toFloat(),
             intArrayOf(cols[0].toInt(), cols[1].toInt(), cols[2].toInt()), null, Shader.TileMode.CLAMP
         )
-        Canvas(b).drawRect(0f, 0f, size.toFloat(), size.toFloat(), paint)
+        Canvas(b).drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
         return b
     }
 }

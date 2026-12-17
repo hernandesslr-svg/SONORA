@@ -265,11 +265,41 @@ fun Art(i: Int, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape
 }
 
 @Composable
-fun PlayBadge(size: Dp = 34.dp, modifier: Modifier = Modifier) {
+fun PlayBadge(size: Dp = 34.dp, modifier: Modifier = Modifier, pause: Boolean = false) {
     Box(
         modifier = modifier.size(size).clip(CircleShape).background(Color(0x99000000)),
         contentAlignment = Alignment.Center
-    ) { Ic(Ico.Play, size * 0.5f, Color.White) }
+    ) { Ic(if (pause) Ico.Pause else Ico.Play, size * 0.5f, Color.White) }
+}
+
+// Mesmo símbolo das barrinhas do app, mexendo enquanto a música toca e parado quando pausa.
+@Composable
+fun NowBars(playing: Boolean, size: Dp = 20.dp, color: Color = Color.White) {
+    var phase by remember { mutableStateOf(0f) }
+    androidx.compose.runtime.LaunchedEffect(playing) {
+        if (playing) {
+            var last = 0L
+            while (true) {
+                androidx.compose.runtime.withFrameNanos { t ->
+                    if (last != 0L) phase += (t - last) / 1_000_000_000f
+                    last = t
+                }
+            }
+        }
+    }
+    Canvas(modifier = Modifier.size(size)) {
+        val s = this.size.width
+        val xs = floatArrayOf(4f, 8f, 12f, 16f, 20f)
+        val hs = floatArrayOf(4f, 11f, 18f, 10f, 4f)
+        val stroke = s * 1.8f / 24f
+        for (i in 0 until 5) {
+            val k = 0.5f + 0.5f * kotlin.math.sin(phase * (5.5f + i * 1.7f) + i * 1.9f)
+            val scale = 0.55f + 0.95f * k
+            val half = (hs[i] * scale / 24f * s / 2f).coerceAtMost(s / 2f - stroke / 2f)
+            val x = xs[i] / 24f * s
+            drawLine(color, Offset(x, s / 2f - half), Offset(x, s / 2f + half), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+    }
 }
 
 @Composable
@@ -277,22 +307,24 @@ fun Avatar(i: Int, size: Dp, ring: Boolean = true) {
     val outer = if (ring) Modifier.size(size).border(2.dp, SolidColor(Color(0xFF3A3642)), CircleShape).padding(3.dp) else Modifier.size(size)
     Box(modifier = outer) {
         Art(i + 1, Modifier.fillMaxSize(), CircleShape) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = size * 0.16f)
-                    .size(size * 0.28f)
-                    .clip(CircleShape)
-                    .background(Color(0x99FFFFFF))
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .offset(y = size * 0.2f)
-                    .size(width = size * 0.56f, height = size * 0.44f)
-                    .clip(CircleShape)
-                    .background(Color(0x99FFFFFF))
-            )
+            if (i + 1 < 1000) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = size * 0.16f)
+                        .size(size * 0.28f)
+                        .clip(CircleShape)
+                        .background(Color(0x99FFFFFF))
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .offset(y = size * 0.2f)
+                        .size(width = size * 0.56f, height = size * 0.44f)
+                        .clip(CircleShape)
+                        .background(Color(0x99FFFFFF))
+                )
+            }
         }
     }
 }
