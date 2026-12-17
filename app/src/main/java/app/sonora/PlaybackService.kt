@@ -27,6 +27,8 @@ class PlaybackService : Service() {
         const val A_PREV = "app.sonora.PREV"
         const val A_TOGGLE = "app.sonora.TOGGLE"
         const val A_NEXT = "app.sonora.NEXT"
+        const val A_SHUF = "app.sonora.SHUF"
+        const val A_REP = "app.sonora.REP"
     }
 
     private var session: MediaSession? = null
@@ -44,6 +46,13 @@ class PlaybackService : Service() {
             override fun onSkipToNext() { player?.next(); render() }
             override fun onSkipToPrevious() { player?.prev(); render() }
             override fun onSeekTo(pos: Long) { player?.seek(pos / 1000f); render() }
+            override fun onCustomAction(action: String, extras: android.os.Bundle?) {
+                when (action) {
+                    A_SHUF -> player?.let { it.shuffle = !it.shuffle }
+                    A_REP -> player?.let { it.repeat = (it.repeat + 1) % 3 }
+                }
+                render()
+            }
         })
         s.isActive = true
         session = s
@@ -62,6 +71,8 @@ class PlaybackService : Service() {
             A_PREV -> p?.prev()
             A_TOGGLE -> p?.toggle()
             A_NEXT -> p?.next()
+            A_SHUF -> p?.let { it.shuffle = !it.shuffle }
+            A_REP -> p?.let { it.repeat = (it.repeat + 1) % 3 }
         }
         render(intent)
         return START_NOT_STICKY
@@ -101,12 +112,18 @@ class PlaybackService : Service() {
                 .putBitmap(MediaMetadata.METADATA_KEY_ART, bmp)
                 .build()
         )
+        val shufOn = p?.shuffle == true
+        val rep = p?.repeat ?: 0
+        val shufIcon = if (shufOn) R.drawable.ic_np_shuffle_on else R.drawable.ic_np_shuffle
+        val repIcon = when (rep) { 1 -> R.drawable.ic_np_repeat_on; 2 -> R.drawable.ic_np_repeat_one; else -> R.drawable.ic_np_repeat }
         sess.setPlaybackState(
             PlaybackState.Builder()
                 .setActions(
                     PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
                         PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO
                 )
+                .addCustomAction(PlaybackState.CustomAction.Builder(A_SHUF, "Aleatório", shufIcon).build())
+                .addCustomAction(PlaybackState.CustomAction.Builder(A_REP, "Repetir", repIcon).build())
                 .setState(
                     if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
                     ((p?.pos ?: 0f) * 1000f).toLong(), if (playing) 1f else 0f
@@ -131,10 +148,12 @@ class PlaybackService : Service() {
             .setColor(bg)
             .setColorized(true)
             .setCategory(Notification.CATEGORY_TRANSPORT)
+            .addAction(act(4, A_SHUF, shufIcon, "Aleatório"))
             .addAction(act(1, A_PREV, R.drawable.ic_np_prev, "Anterior"))
             .addAction(act(2, A_TOGGLE, if (playing) R.drawable.ic_np_pause else R.drawable.ic_np_play, if (playing) "Pausar" else "Tocar"))
             .addAction(act(3, A_NEXT, R.drawable.ic_np_next, "Próxima"))
-            .setStyle(Notification.MediaStyle().setMediaSession(sess.sessionToken).setShowActionsInCompactView(0, 1, 2))
+            .addAction(act(5, A_REP, repIcon, "Repetir"))
+            .setStyle(Notification.MediaStyle().setMediaSession(sess.sessionToken).setShowActionsInCompactView(1, 2, 3))
             .build()
         if (playing) {
             if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)

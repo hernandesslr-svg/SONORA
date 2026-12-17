@@ -1,5 +1,12 @@
 package app.sonora
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -104,15 +111,12 @@ fun PlayerScreen(c: Ctx) {
     val shown = if (dragging) drag else (p.pos / dur).coerceIn(0f, 1f)
     val liked = c.app.isLiked(t.id)
     val soft = Color(0xC7FFFFFF)
-    val kbps = if (c.app.quality == "Alta" && c.app.premium) "320 kbps" else "128 kbps"
     // A capa preenche a tela toda; um escurecido cresce para baixo para o texto ficar legível.
     Box(modifier = Modifier.fillMaxSize()) {
         Art(t.art, Modifier.fillMaxSize(), androidx.compose.ui.graphics.RectangleShape)
-        Box(
-            modifier = Modifier.fillMaxSize().background(
-                Brush.verticalGradient(0f to Color(0x4D0A090E), 0.45f to Color(0x8C0A090E), 1f to Color(0xE60A090E))
-            )
-        )
+        // Capa visível na tela toda: escurecido leve em cima e mais forte só embaixo, onde ficam os textos.
+        Box(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(140.dp).background(Brush.verticalGradient(listOf(Color(0x660A090E), Color(0x000A090E)))))
+        Box(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(520.dp).background(Brush.verticalGradient(listOf(Color(0x000A090E), Color(0xDB0A090E)))))
         if (p.adLeft > 0f) Box(modifier = Modifier.fillMaxSize().background(Color(0xDD000000)), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 T("Anúncio", 22f, true, S.TX)
@@ -148,20 +152,15 @@ fun PlayerScreen(c: Ctx) {
                     T(mmss(p.pos.toInt()), 15f, false, soft)
                 }
             } else {
-                Slider(
+                ThinSeek(
                     value = shown,
-                    onValueChange = { dragging = true; drag = it },
-                    onValueChangeFinished = { p.seek(drag * dur); dragging = false },
-                    colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = S.PINK, inactiveTrackColor = Color(0x47FFFFFF))
+                    onChange = { dragging = true; drag = it },
+                    onDone = { p.seek(drag * dur); dragging = false }
                 )
             }
-            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(modifier = Modifier.weight(1f)) { if (!t.live) T(mmss((shown * dur).toInt()), 14f, false, soft) }
-                Box(
-                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x4D000000)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(10.dp))
-                        .clickable { c.nav.goTab(Tab.Premium) }.padding(horizontal = 9.dp, vertical = 3.dp)
-                ) { T(kbps, 11f, true, Color.White) }
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { if (!t.live) T("-" + mmss(((1f - shown) * dur).toInt()), 14f, false, soft) }
+            if (!t.live) Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
+                T(mmss((shown * dur).toInt()), 13f, false, soft, Modifier.weight(1f))
+                T("-" + mmss(((1f - shown) * dur).toInt()), 13f, false, soft)
             }
             Spacer(Modifier.height(10.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -195,5 +194,35 @@ fun PlayerScreen(c: Ctx) {
             }
             Spacer(Modifier.height(10.dp))
         }
+    }
+}
+
+// Barra de progresso fininha: trilho de 3dp, bolinha pequena, toca ou arrasta para mudar o ponto.
+@Composable
+private fun ThinSeek(value: Float, onChange: (Float) -> Unit, onDone: () -> Unit) {
+    var w by remember { mutableStateOf(1f) }
+    val v = value.coerceIn(0f, 1f)
+    Box(
+        modifier = Modifier.fillMaxWidth().height(26.dp)
+            .onSizeChanged { w = it.width.toFloat().coerceAtLeast(1f) }
+            .pointerInput(Unit) { detectTapGestures { off -> onChange((off.x / w).coerceIn(0f, 1f)); onDone() } }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { off -> onChange((off.x / w).coerceIn(0f, 1f)) },
+                    onDragEnd = { onDone() },
+                    onDragCancel = { onDone() }
+                ) { change, _ ->
+                    change.consume()
+                    onChange((change.position.x / w).coerceIn(0f, 1f))
+                }
+            },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x47FFFFFF)))
+        Box(modifier = Modifier.fillMaxWidth(v).height(3.dp).clip(RoundedCornerShape(2.dp)).background(PinkBrush))
+        Box(
+            modifier = Modifier.offset { IntOffset((v * w - 6.dp.toPx()).roundToInt(), 0) }
+                .size(12.dp).clip(CircleShape).background(Color.White)
+        )
     }
 }
