@@ -278,9 +278,21 @@ private fun ProfileRow(icon: ImageVector, title: String, sub: String = "", onCli
     }
 }
 
-// Clipe seu na lista do perfil: miniatura, título, quando postou e ⋮.
+// Clipes (Mix) em grade de 2 colunas: miniatura vertical com duração, visualizações e título.
 @Composable
-private fun MixRow(c: Ctx, p: Post) {
+fun MixGrid(c: Ctx, posts: List<Post>, own: Boolean) {
+    Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        posts.chunked(2).forEach { row ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { p -> MixCard(c, p, own, Modifier.weight(1f)) }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MixCard(c: Ctx, p: Post, own: Boolean, modifier: Modifier) {
     val info by androidx.compose.runtime.produceState<Pair<ImageBitmap?, Int>>(Pair(null, 0), p.video) {
         value = withContext(Dispatchers.IO) {
             try {
@@ -293,20 +305,25 @@ private fun MixRow(c: Ctx, p: Post) {
             } catch (_: Exception) { Pair(null, 0) }
         }
     }
-    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(modifier = Modifier.size(width = 98.dp, height = 56.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF17151C))) {
-            val th = info.first
-            if (th != null) androidx.compose.foundation.Image(bitmap = th, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            if (info.second > 0) Box(modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(RoundedCornerShape(5.dp)).background(Color(0x99000000)).padding(horizontal = 5.dp, vertical = 1.dp)) {
-                T(mmss(info.second), 11f, true, Color.White)
+    val shape = RoundedCornerShape(16.dp)
+    Box(modifier = modifier.aspectRatio(0.72f).clip(shape).background(Color(0xFF17151C)).border(1.dp, S.LN, shape).clickable { c.nav.goTab(Tab.Mix) }) {
+        val th = info.first
+        if (th != null) androidx.compose.foundation.Image(bitmap = th, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        Box(modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color(0xCC000000))))
+        if (info.second > 0) Box(modifier = Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(6.dp)).background(Color(0x99000000)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+            T(mmss(info.second), 11f, true, Color.White)
+        }
+        if (own) Box(modifier = Modifier.align(Alignment.TopEnd).padding(2.dp).size(40.dp).clip(CircleShape).clickable { c.sheet("mypost", p.id) }, contentAlignment = Alignment.Center) {
+            Ic(Ico.More, 22.dp, Color.White)
+        }
+        Column(modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)) {
+            T(p.text.substringBefore("\n"), 14f, true, Color.White, maxLines = 2)
+            Row(modifier = Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Ic(Ico.Eye, 13.dp, Color(0xB3FFFFFF))
+                Spacer(Modifier.width(4.dp))
+                T(countText(c.app.clipViews[p.id] ?: 0), 12f, false, Color(0xB3FFFFFF))
             }
         }
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            T(p.text.substringBefore("\n"), 17f, true, S.TX, maxLines = 1)
-            T("Clipe · " + p.ago, 13f, false, S.MU)
-        }
-        Box(modifier = Modifier.size(44.dp).clip(CircleShape).clickable { c.sheet("mypost", p.id) }, contentAlignment = Alignment.Center) { Ic(Ico.More, 22.dp, S.TX) }
     }
 }
 
@@ -382,8 +399,20 @@ fun ProfileScreen(c: Ctx) {
             val ids = a.myTracks.map { it.id }
             ids.forEachIndexed { i, id -> TrackRow(c, id, ids, i) }
             Section("Seus álbuns")
-            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                GhostButton("Criar álbum", Ico.Plus, Modifier.fillMaxWidth()) { c.nav.open("publish", "Álbum") }
+            val cardShape = RoundedCornerShape(20.dp)
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(cardShape)
+                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF3A2410), Color(0xFF8A3F12), Color(0xFFFF8A1F))))
+                    .clickable { c.nav.open("publish", "Álbum") }.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(Color(0x33FFFFFF)), contentAlignment = Alignment.Center) { Ic(Ico.Disc, 28.dp, Color.White) }
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    T("Criar álbum", 19f, true, Color.White)
+                    T("Reúna suas músicas em um álbum", 13f, false, Color(0xFFFFE6C8))
+                }
+                Box(modifier = Modifier.size(38.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { Ic(Ico.Plus, 22.dp, Color(0xFF0B0A0E)) }
             }
             if (a.myAlbums.isEmpty()) {
                 T("Seus álbuns aparecem aqui.", 15f, false, S.MU, Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
@@ -399,9 +428,8 @@ fun ProfileScreen(c: Ctx) {
             if (clips.isEmpty()) {
                 T("Seus clipes no Mix aparecem aqui.", 15f, false, S.MU, Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
             }
-            clips.forEach { p -> MixRow(c, p) }
+            if (clips.isNotEmpty()) MixGrid(c, clips, own = true)
         }
-        ProfileRow(Ico.Gear, "Configurações", "Conta, áudio e dados do aparelho") { c.nav.open("settings") }
     }
 }
 
