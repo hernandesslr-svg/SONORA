@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -31,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 
 private val CardShape = RoundedCornerShape(16.dp)
@@ -103,6 +105,49 @@ fun HomeScreen(c: Ctx) {
 }
 
 // ───────────── Mix (publicações e clipes dos artistas) ─────────────
+// Clipe publicado pelo artista: miniatura com play; ao tocar, o vídeo toca no próprio card.
+@Composable
+private fun ClipView(c: Ctx, path: String) {
+    var playing by remember(path) { mutableStateOf(false) }
+    val thumb = remember(path) {
+        try {
+            val r = android.media.MediaMetadataRetriever()
+            r.setDataSource(path)
+            val b = r.getFrameAtTime(0)
+            r.release()
+            b?.asImageBitmap()
+        } catch (_: Exception) { null }
+    }
+    Box(modifier = Modifier.padding(horizontal = 10.dp).fillMaxWidth().aspectRatio(1.78f).clip(RoundedCornerShape(12.dp)).background(Color.Black)) {
+        if (playing) {
+            androidx.compose.ui.viewinterop.AndroidView(
+                factory = { ctx ->
+                    android.widget.VideoView(ctx).apply {
+                        setVideoPath(path)
+                        setOnPreparedListener { start() }
+                        setOnCompletionListener { playing = false }
+                        setOnErrorListener { _, _, _ -> playing = false; true }
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            if (thumb != null) androidx.compose.foundation.Image(
+                bitmap = thumb, contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier.fillMaxSize().clickable {
+                    if (c.player.playing) c.player.toggle()
+                    playing = true
+                },
+                contentAlignment = Alignment.Center
+            ) { PlayBadge(64.dp) }
+        }
+    }
+}
+
 @Composable
 private fun PostCard(c: Ctx, p: Post) {
     val artist = Catalog.artist(p.artistId) ?: return
@@ -133,6 +178,8 @@ private fun PostCard(c: Ctx, p: Post) {
                     T(mmss(t?.dur ?: 0), 14f, true, Color.White)
                 }
             }
+        } else if (p.video.isNotEmpty()) {
+            ClipView(c, p.video)
         } else if (p.images > 0) {
             Row(modifier = Modifier.padding(horizontal = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Art(artist.art, Modifier.weight(1f).aspectRatio(0.9f), RoundedCornerShape(12.dp))

@@ -3,6 +3,7 @@ package app.sonora
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.MediaPlayer
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.pow
@@ -61,6 +62,16 @@ class AudioEngine {
     @Volatile private var alive = true
     @Volatile private var generation = 0
     private var worker: Thread? = null
+    // Música publicada pelo artista: toca o arquivo de verdade em vez do som de exemplo.
+    @Volatile private var useFile = false
+    private var mp: MediaPlayer? = null
+
+    private fun stopFile() {
+        try { mp?.stop() } catch (_: Exception) { }
+        try { mp?.release() } catch (_: Exception) { }
+        mp = null
+        useFile = false
+    }
 
     private fun ensure() {
         if (track != null) return
@@ -87,7 +98,7 @@ class AudioEngine {
             val w = Thread {
                 val buf = ShortArray(1024)
                 while (alive) {
-                    if (!playing) {
+                    if (!playing || useFile) {
                         try { Thread.sleep(25) } catch (_: InterruptedException) { }
                         continue
                     }
@@ -107,31 +118,70 @@ class AudioEngine {
         }
     }
 
-    fun load(newSeed: Int, startSec: Float) {
+    fun load(newSeed: Int, startSec: Float, file: String = "") {
         ensure()
+        stopFile()
         generation++
         seed = newSeed
         pos = (startSec * Synth.SR).toLong()
         try { track?.flush() } catch (_: Exception) { }
+        if (file.isNotEmpty()) {
+            try {
+                val m = MediaPlayer()
+                m.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                m.setDataSource(file)
+                m.prepare()
+                if (startSec > 0f) m.seekTo((startSec * 1000).toInt())
+                mp = m
+                useFile = true
+                try { track?.pause() } catch (_: Exception) { }
+            } catch (_: Exception) {
+                stopFile()
+            }
+        }
     }
 
     fun setPlaying(on: Boolean) {
         ensure()
         playing = on
+        if (useFile) {
+            try { track?.pause() } catch (_: Exception) { }
+            try { if (on) mp?.start() else mp?.pause() } catch (_: Exception) { }
+            return
+        }
         try { if (on) track?.play() else track?.pause() } catch (_: Exception) { }
     }
 
     fun seekTo(sec: Float) {
+        if (useFile) {
+            try { mp?.seekTo((sec * 1000).toInt()) } catch (_: Exception) { }
+            return
+        }
         generation++
         pos = (sec * Synth.SR).toLong()
         try { track?.flush() } catch (_: Exception) { }
     }
 
-    fun positionSec(): Float = pos.toFloat() / Synth.SR
+    fun positionSec(): Float {
+        if (useFile) return try { (mp?.currentPosition ?: 0) / 1000f } catch (_: Exception) { 0f }
+        return pos.toFloat() / Synth.SR
+    }
+
+    // Duração real do arquivo em segundos (0 se não for arquivo).
+    fun fileDurationSec(): Float {
+        if (!useFile) return 0f
+        return try { (mp?.duration ?: 0) / 1000f } catch (_: Exception) { 0f }
+    }
 
     fun release() {
         alive = false
         playing = false
+        stopFile()
         try { track?.stop() } catch (_: Exception) { }
         try { track?.release() } catch (_: Exception) { }
         track = null

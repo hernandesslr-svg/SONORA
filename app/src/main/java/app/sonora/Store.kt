@@ -79,13 +79,13 @@ class AppState(private val ctx: Context) {
             val mt = o.optJSONArray("myTracks")
             if (mt != null) for (i in 0 until mt.length()) {
                 val t = mt.getJSONObject(i)
-                myTracks.add(Track(t.getString("id"), t.getString("title"), "me", "", t.optInt("art"), t.optInt("dur", 180), t.optString("genre", "Pop"), t.optInt("seed"), explicit = t.optBoolean("explicit")))
+                myTracks.add(Track(t.getString("id"), t.getString("title"), "me", "", t.optString("cover", "").let { cv -> if (cv.isNotEmpty()) CoverStore.artFor(cv) else t.optInt("art") }, t.optInt("dur", 180), t.optString("genre", "Pop"), t.optInt("seed"), explicit = t.optBoolean("explicit"), file = t.optString("file", ""), cover = t.optString("cover", "")))
             }
             val mp = o.optJSONArray("myPosts")
             if (mp != null) for (i in 0 until mp.length()) {
                 val p = mp.getJSONObject(i)
                 val tid = p.optString("trackId", "")
-                myPosts.add(Post(p.getString("id"), "me", p.optString("kind", "Novidade"), p.optString("text"), p.optString("ago", "Agora"), 0, 0, if (tid.isBlank()) null else tid, 0))
+                myPosts.add(Post(p.getString("id"), "me", p.optString("kind", "Novidade"), p.optString("text"), p.optString("ago", "Agora"), 0, 0, if (tid.isBlank()) null else tid, 0, p.optString("video", "")))
             }
             syncMe()
             liked.addAll(strings(o.optJSONArray("liked")))
@@ -123,13 +123,14 @@ class AppState(private val ctx: Context) {
             val to = JSONObject()
             to.put("id", t.id); to.put("title", t.title); to.put("art", t.art); to.put("dur", t.dur)
             to.put("genre", t.genre); to.put("seed", t.seed); to.put("explicit", t.explicit)
+            to.put("file", t.file); to.put("cover", t.cover)
             mt.put(to)
         }
         o.put("myTracks", mt)
         val mp = JSONArray()
         myPosts.forEach { p ->
             val po = JSONObject()
-            po.put("id", p.id); po.put("kind", p.kind); po.put("text", p.text); po.put("ago", p.ago); po.put("trackId", p.trackId ?: "")
+            po.put("id", p.id); po.put("kind", p.kind); po.put("text", p.text); po.put("ago", p.ago); po.put("trackId", p.trackId ?: ""); po.put("video", p.video)
             mp.put(po)
         }
         o.put("myPosts", mp)
@@ -173,8 +174,8 @@ class AppState(private val ctx: Context) {
         save()
     }
 
-    fun publishTrack(title: String, genre: String, explicit: Boolean, art: Int, dur: Int): Track {
-        val t = Track("m" + System.currentTimeMillis(), title, "me", "", art, dur.coerceAtLeast(30), genre, (title.hashCode() and 0x7fffffff) % 997, explicit = explicit)
+    fun publishTrack(title: String, genre: String, explicit: Boolean, art: Int, dur: Int, file: String = "", cover: String = ""): Track {
+        val t = Track("m" + System.currentTimeMillis(), title, "me", "", art, dur.coerceAtLeast(30), genre, (title.hashCode() and 0x7fffffff) % 997, explicit = explicit, file = file, cover = cover)
         myTracks.add(0, t)
         syncMe()
         save()
@@ -189,8 +190,8 @@ class AppState(private val ctx: Context) {
         save()
     }
 
-    fun publishPost(kind: String, text: String, trackId: String?) {
-        myPosts.add(0, Post("mp" + System.currentTimeMillis(), "me", kind, text, "Agora", 0, 0, trackId, 0))
+    fun publishPost(kind: String, text: String, trackId: String?, video: String = "") {
+        myPosts.add(0, Post("mp" + System.currentTimeMillis(), "me", kind, text, "Agora", 0, 0, trackId, 0, video))
         save()
     }
 
@@ -352,7 +353,7 @@ class Player(private val app: AppState) {
         index = i
         pos = 0f
         val t = current ?: return
-        engine.load(t.seed, 0f)
+        engine.load(t.seed, 0f, t.file)
         if (!t.live) app.addRecent(t.id)
         changes++
         if (!app.premium && !t.live && changes % 4 == 0) {
@@ -421,7 +422,7 @@ class Player(private val app: AppState) {
         index = 0
         pos = 0f
         playing = false
-        engine.load(t.seed, 0f)
+        engine.load(t.seed, 0f, t.file)
     }
 
     fun playAt(i: Int) { if (i in 0 until queue.size) startAt(i) }
@@ -449,7 +450,8 @@ class Player(private val app: AppState) {
         if (!playing) return
         pos = engine.positionSec()
         val t = current ?: return
-        if (!t.live && pos >= t.dur) next(true)
+        val end = engine.fileDurationSec().let { if (it > 1f) it - 0.4f else t.dur.toFloat() }
+        if (!t.live && pos >= end) next(true)
     }
 
     fun release() = engine.release()

@@ -9,13 +9,13 @@ data class Artist(val id: String, val name: String, val genre: String, val art: 
 data class Track(
     val id: String, val title: String, val artistId: String, val albumId: String, val art: Int,
     val dur: Int, val genre: String, val seed: Int, val live: Boolean = false, val plays: Int = 0,
-    val explicit: Boolean = false
+    val explicit: Boolean = false, val file: String = "", val cover: String = ""
 )
 data class Album(val id: String, val title: String, val artistId: String, val art: Int, val year: Int, val trackIds: List<String>)
 data class Playlist(val id: String, val title: String, val desc: String, val art: Int, val trackIds: List<String>)
 data class Post(
     val id: String, val artistId: String, val kind: String, val text: String, val ago: String,
-    val likes: Int, val comments: Int, val trackId: String?, val images: Int
+    val likes: Int, val comments: Int, val trackId: String?, val images: Int, val video: String = ""
 )
 data class Note(val id: String, val text: String, val ago: String, val artistId: String?)
 

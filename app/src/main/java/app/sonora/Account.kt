@@ -379,17 +379,31 @@ private fun Label(text: String) {
     T(text, 13f, true, S.MU, Modifier.padding(start = 18.dp, top = 14.dp, bottom = 6.dp))
 }
 
-@Composable
-private fun CoverPicker(selected: Int, onPick: (Int) -> Unit) {
-    ChipRow {
-        for (i in 0 until 7) {
-            Box(
-                modifier = Modifier.size(58.dp).clip(RoundedCornerShape(14.dp))
-                    .border(if (selected == i) 3.dp else 0.dp, if (selected == i) Color.White else Color.Transparent, RoundedCornerShape(14.dp))
-                    .clickable { onPick(i) }
-            ) { Art(i, Modifier.size(58.dp), RoundedCornerShape(14.dp)) }
+// Copia o arquivo escolhido para dentro do app (a permissão do seletor some depois).
+private fun copyIn(ctx: android.content.Context, uri: android.net.Uri, dir: String, ext: String): String {
+    return try {
+        val d = java.io.File(ctx.filesDir, dir)
+        d.mkdirs()
+        val f = java.io.File(d, System.currentTimeMillis().toString() + "_" + (0..9999).random() + "." + ext)
+        ctx.contentResolver.openInputStream(uri)?.use { ins -> f.outputStream().use { out -> ins.copyTo(out) } }
+        if (f.length() > 0) f.absolutePath else ""
+    } catch (_: Exception) { "" }
+}
+
+private fun extOf(name: String, def: String): String {
+    val e = name.substringAfterLast('.', "").lowercase()
+    return if (e.length in 2..5 && e.all { it.isLetterOrDigit() }) e else def
+}
+
+private fun nameOf(ctx: android.content.Context, uri: android.net.Uri): String {
+    var nm = ""
+    try {
+        ctx.contentResolver.query(uri, null, null, null, null)?.use { cur ->
+            val i = cur.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (i >= 0 && cur.moveToFirst()) nm = cur.getString(i) ?: ""
         }
-    }
+    } catch (_: Exception) { }
+    return nm
 }
 
 @Composable
@@ -398,25 +412,23 @@ fun PublishScreen(c: Ctx) {
     var tab by remember { mutableStateOf("Música") }
     var title by remember { mutableStateOf("") }
     var genre by remember { mutableStateOf(c.app.artistGenre) }
-    var cover by remember { mutableStateOf(1) }
     var explicit by remember { mutableStateOf(false) }
     var announce by remember { mutableStateOf(true) }
     var rights by remember { mutableStateOf(false) }
     var fileName by remember { mutableStateOf("") }
     var fileDur by remember { mutableStateOf(0) }
-    var postText by remember { mutableStateOf("") }
-    var postKind by remember { mutableStateOf("Novidade") }
-    var postTrack by remember { mutableStateOf("") }
+    var audioUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var coverPath by remember { mutableStateOf("") }
+    val randomCover = remember { (0 until ARTS.size).random() }
+    var clipUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var clipName by remember { mutableStateOf("") }
+    var clipTitle by remember { mutableStateOf("") }
+    var clipCaption by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            var nm = ""
-            try {
-                ctx.contentResolver.query(uri, null, null, null, null)?.use { cur ->
-                    val i = cur.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (i >= 0 && cur.moveToFirst()) nm = cur.getString(i) ?: ""
-                }
-            } catch (_: Exception) { }
+            val nm = nameOf(ctx, uri)
             var secs = 0
             try {
                 val r = MediaMetadataRetriever()
@@ -426,7 +438,22 @@ fun PublishScreen(c: Ctx) {
             } catch (_: Exception) { }
             fileName = if (nm.isBlank()) "áudio escolhido" else nm
             fileDur = secs
+            audioUri = uri
             if (title.isBlank()) title = fileName.substringBeforeLast('.')
+        }
+    }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val p = copyIn(ctx, uri, "covers", "jpg")
+            if (p.isNotEmpty()) coverPath = p else c.toast("Não consegui abrir essa imagem.")
+        }
+    }
+    val clipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            clipUri = uri
+            val nm = nameOf(ctx, uri)
+            clipName = if (nm.isBlank()) "vídeo escolhido" else nm
+            if (clipTitle.isBlank()) clipTitle = clipName.substringBeforeLast('.')
         }
     }
 
@@ -438,79 +465,97 @@ fun PublishScreen(c: Ctx) {
         }
         ChipRow {
             PinkChip("Música", tab == "Música", Ico.Note) { tab = "Música" }
-            PinkChip("Publicação no Mix", tab == "Mix", Ico.Wave) { tab = "Mix" }
+            PinkChip("Clipe no Mix", tab == "Mix", Ico.Wave) { tab = "Mix" }
         }
         if (tab == "Música") {
-            val boxShape = RoundedCornerShape(18.dp)
+            val boxShape = RoundedCornerShape(16.dp)
             Row(
                 modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(boxShape).border(1.5.dp, if (fileName.isEmpty()) Color(0xFF5A5565) else S.PINK, boxShape)
-                    .clickable { picker.launch(arrayOf("audio/*")) }.padding(18.dp),
+                    .clickable { picker.launch(arrayOf("audio/*")) }.padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Ic(if (fileName.isEmpty()) Ico.Upload else Ico.Note, 30.dp, if (fileName.isEmpty()) S.TX else S.PINK)
-                Spacer(Modifier.width(14.dp))
+                Ic(if (fileName.isEmpty()) Ico.Upload else Ico.Note, 26.dp, if (fileName.isEmpty()) S.TX else S.PINK)
+                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    T(if (fileName.isEmpty()) "Escolher arquivo de áudio" else fileName, 16f, true, S.TX, maxLines = 1)
-                    T(if (fileName.isEmpty()) "MP3, WAV, M4A ou FLAC do seu aparelho" else if (fileDur > 0) mmss(fileDur) else "Toque para trocar", 13f, false, S.MU)
+                    T(if (fileName.isEmpty()) "Escolher arquivo de áudio" else fileName, 15f, true, S.TX, maxLines = 1)
+                    T(if (fileName.isEmpty()) "MP3, WAV, M4A ou FLAC" else if (fileDur > 0) mmss(fileDur) else "Toque para trocar", 13f, false, S.MU)
                 }
             }
             Label("Capa")
-            CoverPicker(cover) { cover = it }
+            Row(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Art(if (coverPath.isNotEmpty()) CoverStore.artFor(coverPath) else randomCover, Modifier.size(84.dp), RoundedCornerShape(14.dp))
+                Spacer(Modifier.width(14.dp))
+                PinkButton("Escolher da galeria", modifier = Modifier.weight(1f)) { coverPicker.launch(arrayOf("image/*")) }
+            }
             Label("Título")
             Box(modifier = Modifier.padding(horizontal = 16.dp)) { InputField(title, { title = it }, "Nome da música") }
             Label("Gênero")
             ChipRow { Catalog.genres.forEach { g -> PinkChip(g, genre == g) { genre = g } } }
-            SwitchRow("Conteúdo explícito", "Marque se a letra tem palavrões", explicit) { explicit = it }
-            SwitchRow("Avisar no Mix", "Cria uma publicação de lançamento", announce) { announce = it }
-            Row(modifier = Modifier.fillMaxWidth().clickable { rights = !rights }.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            SwitchRow("Conteúdo explícito", "", explicit) { explicit = it }
+            SwitchRow("Avisar no Mix", "", announce) { announce = it }
+            Row(modifier = Modifier.fillMaxWidth().clickable { rights = !rights }.padding(horizontal = 10.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = rights, onCheckedChange = { rights = it }, colors = CheckboxDefaults.colors(checkedColor = S.PINK, uncheckedColor = Color(0xFF8A8596), checkmarkColor = Color.White))
                 T("Confirmo que a música é minha ou que tenho autorização para publicá-la.", 14f, false, S.TX, Modifier.weight(1f))
             }
             Box(modifier = Modifier.padding(16.dp)) {
-                PinkButton("Publicar música", modifier = Modifier.fillMaxWidth()) {
+                PinkButton(if (busy) "Publicando…" else "Publicar música", modifier = Modifier.fillMaxWidth()) {
+                    if (busy) return@PinkButton
+                    val au = audioUri
                     if (title.isBlank()) c.toast("Dê um título para a música.")
-                    else if (fileName.isEmpty()) c.toast("Escolha o arquivo de áudio.")
+                    else if (au == null) c.toast("Escolha o arquivo de áudio.")
                     else if (!rights) c.toast("Confirme que você tem os direitos da música.")
                     else {
-                        val t = c.app.publishTrack(title.trim(), genre, explicit, cover, if (fileDur > 0) fileDur else 180)
-                        if (announce) c.app.publishPost("Lançamento", "Saiu “" + t.title + "”! Ouve aí. 🎵", t.id)
-                        c.toast("Música publicada!")
-                        c.nav.back()
+                        busy = true
+                        val path = copyIn(ctx, au, "audio", extOf(fileName, "mp3"))
+                        if (path.isEmpty()) {
+                            busy = false
+                            c.toast("Não consegui ler esse arquivo de áudio.")
+                        } else {
+                            val art = if (coverPath.isNotEmpty()) CoverStore.artFor(coverPath) else randomCover
+                            val t = c.app.publishTrack(title.trim(), genre, explicit, art, if (fileDur > 0) fileDur else 180, path, coverPath)
+                            if (announce) c.app.publishPost("Lançamento", "Saiu “" + t.title + "”! Ouve aí. 🎵", t.id)
+                            c.toast("Música publicada!")
+                            c.nav.back()
+                        }
                     }
                 }
             }
-            T("No app de teste o som continua sendo de exemplo; só o nome e a duração vêm do seu arquivo.", 13f, false, S.MU, Modifier.padding(horizontal = 24.dp), center = true)
         } else {
-            Label("O que você quer contar?")
-            val areaShape = RoundedCornerShape(14.dp)
-            Box(
-                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().defaultMinSize(minHeight = 120.dp).clip(areaShape)
-                    .background(Color(0xFF241F2B)).padding(horizontal = 14.dp, vertical = 13.dp)
+            Label("Vídeo do clipe")
+            val dash = RoundedCornerShape(18.dp)
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(dash)
+                    .border(1.5.dp, if (clipUri == null) Color(0xFF5A5565) else S.PINK, dash)
+                    .clickable { clipPicker.launch(arrayOf("video/*")) }.padding(vertical = 26.dp, horizontal = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (postText.isEmpty()) T("Escreva sua publicação", 16f, false, S.MU)
-                BasicTextField(
-                    value = postText, onValueChange = { postText = it },
-                    textStyle = TextStyle(color = S.TX, fontSize = 16.sp),
-                    cursorBrush = SolidColor(S.TX),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Ic(if (clipUri == null) Ico.Live else Ico.Check, 34.dp, if (clipUri == null) S.TX else S.PINK)
+                Spacer(Modifier.height(8.dp))
+                T(if (clipUri == null) "Poste seu clipe no Mix" else clipName, 17f, true, S.TX, maxLines = 1, center = true)
+                T(if (clipUri == null) "Toque para escolher o vídeo na galeria" else "Toque para trocar", 13f, false, S.MU, center = true)
             }
-            Label("Tipo")
-            ChipRow { listOf("Novidade", "Bastidores", "Clipe", "Lançamento").forEach { k -> PinkChip(k, postKind == k) { postKind = k } } }
-            if (c.app.myTracks.isNotEmpty()) {
-                Label("Anexar uma música sua (opcional)")
-                ChipRow {
-                    PinkChip("Nenhuma", postTrack.isEmpty()) { postTrack = "" }
-                    c.app.myTracks.toList().forEach { t -> PinkChip(t.title, postTrack == t.id) { postTrack = t.id } }
-                }
-            }
+            Label("Título do clipe")
+            Box(modifier = Modifier.padding(horizontal = 16.dp)) { InputField(clipTitle, { clipTitle = it }, "Nome do clipe") }
+            Label("Legenda (opcional)")
+            Box(modifier = Modifier.padding(horizontal = 16.dp)) { InputField(clipCaption, { clipCaption = it }, "Escreva algo sobre o clipe") }
             Box(modifier = Modifier.padding(16.dp)) {
-                PinkButton("Publicar no Mix", modifier = Modifier.fillMaxWidth()) {
-                    if (postText.isBlank()) c.toast("Escreva algo para publicar.")
+                PinkButton(if (busy) "Publicando…" else "Publicar clipe", modifier = Modifier.fillMaxWidth()) {
+                    if (busy) return@PinkButton
+                    val cu = clipUri
+                    if (cu == null) c.toast("Escolha o vídeo do clipe.")
+                    else if (clipTitle.isBlank()) c.toast("Dê um título para o clipe.")
                     else {
-                        c.app.publishPost(postKind, postText.trim(), if (postTrack.isEmpty()) null else postTrack)
-                        c.toast("Publicado no Mix!")
-                        c.nav.goTab(Tab.Mix)
+                        busy = true
+                        val path = copyIn(ctx, cu, "clips", extOf(clipName, "mp4"))
+                        if (path.isEmpty()) {
+                            busy = false
+                            c.toast("Não consegui ler esse vídeo.")
+                        } else {
+                            val txt = if (clipCaption.isBlank()) clipTitle.trim() else clipTitle.trim() + "\n" + clipCaption.trim()
+                            c.app.publishPost("Clipe", txt, null, path)
+                            c.toast("Clipe publicado no Mix!")
+                            c.nav.goTab(Tab.Mix)
+                        }
                     }
                 }
             }

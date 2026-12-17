@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
@@ -209,12 +210,57 @@ internal val ARTS = listOf(
     listOf(0xFF3AA0FF, 0xFF5A7CFF, 0xFF6A5CFF)
 )
 
+// Capas escolhidas da galeria: o número da capa vira 1000 + posição na lista.
+object CoverStore {
+    val paths = ArrayList<String>()
+    private val cache = HashMap<Int, androidx.compose.ui.graphics.ImageBitmap>()
+
+    fun artFor(path: String): Int {
+        var k = paths.indexOf(path)
+        if (k < 0) { paths.add(path); k = paths.lastIndex }
+        return 1000 + k
+    }
+
+    fun pathOf(art: Int): String? = if (art >= 1000) paths.getOrNull(art - 1000) else null
+
+    fun rawBitmap(art: Int, max: Int): android.graphics.Bitmap? {
+        val path = pathOf(art) ?: return null
+        return try {
+            val o = android.graphics.BitmapFactory.Options()
+            o.inJustDecodeBounds = true
+            android.graphics.BitmapFactory.decodeFile(path, o)
+            var s = 1
+            while (o.outWidth / (s * 2) >= max && o.outHeight / (s * 2) >= max) s *= 2
+            val o2 = android.graphics.BitmapFactory.Options()
+            o2.inSampleSize = s
+            android.graphics.BitmapFactory.decodeFile(path, o2)
+        } catch (_: Exception) { null }
+    }
+
+    fun bitmap(art: Int): androidx.compose.ui.graphics.ImageBitmap? {
+        if (art < 1000) return null
+        cache[art]?.let { return it }
+        val b = rawBitmap(art, 600) ?: return null
+        val ib = b.asImageBitmap()
+        cache[art] = ib
+        return ib
+    }
+}
+
 @Composable
 fun Art(i: Int, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(14.dp), content: @Composable BoxScope.() -> Unit = {}) {
     val c = ARTS[((i % ARTS.size) + ARTS.size) % ARTS.size]
+    val bmp = if (i >= 1000) CoverStore.bitmap(i) else null
     Box(
         modifier = modifier.clip(shape).background(Brush.linearGradient(listOf(Color(c[0]), Color(c[1]), Color(c[2])))),
-        content = content
+        content = {
+            if (bmp != null) androidx.compose.foundation.Image(
+                bitmap = bmp, contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+            content()
+        }
     )
 }
 
