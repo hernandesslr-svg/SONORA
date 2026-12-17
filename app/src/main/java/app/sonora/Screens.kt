@@ -115,8 +115,10 @@ private fun PostCard(c: Ctx, p: Post) {
             Column(modifier = Modifier.weight(1f).clickable { c.openArtist(artist.id) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     T(artist.name, 18f, true, S.TX, maxLines = 1)
-                    Spacer(Modifier.width(6.dp))
-                    Verified(18.dp)
+                    if (artist.id != "me" || c.app.isVerifiedArtist) {
+                        Spacer(Modifier.width(6.dp))
+                        Verified(18.dp)
+                    }
                 }
                 T(p.ago + " · " + p.kind, 14f, false, S.MU)
             }

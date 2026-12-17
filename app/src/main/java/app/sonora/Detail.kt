@@ -190,8 +190,10 @@ fun ArtistScreen(c: Ctx, id: String) {
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 T(a.name, 30f, true, S.TX)
-                Spacer(Modifier.width(8.dp))
-                Verified(22.dp)
+                if (a.id != "me" || c.app.isVerifiedArtist) {
+                    Spacer(Modifier.width(8.dp))
+                    Verified(22.dp)
+                }
             }
             T(a.genre + " · " + a.fans + " ouvintes por mês", 15f, false, S.MU)
         }
@@ -330,8 +332,10 @@ fun SearchScreen(c: Ctx) {
                             Avatar(a.art, 86.dp)
                             Row(modifier = Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 T(a.name, 13f, false, S.TX, Modifier.weight(1f, fill = false), maxLines = 1)
-                                Spacer(Modifier.width(3.dp))
-                                Verified(14.dp)
+                                if (a.id != "me" || c.app.isVerifiedArtist) {
+                                    Spacer(Modifier.width(3.dp))
+                                    Verified(14.dp)
+                                }
                             }
                         }
                     }
