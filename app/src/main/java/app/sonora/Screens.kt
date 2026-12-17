@@ -166,8 +166,8 @@ private fun ClipView(c: Ctx, path: String) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { clipInfo(path) }
     }
     val inf = info
-    // Mesma proporção das outras mídias do Mix (1,75:1), para todo clipe.
-    val ratio = 1.75f
+    // Proporção do YouTube (16:9) para todo clipe do Mix.
+    val ratio = 16f / 9f
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = Modifier.padding(horizontal = 10.dp).fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(12.dp)).background(Color(0xFF17151C))
     ) {
