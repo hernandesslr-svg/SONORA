@@ -507,7 +507,7 @@ private fun SyncPassModal(c: Ctx) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             GhostButton("Agora não", modifier = Modifier.weight(1f)) { c.close() }
             PinkButton("Sincronizar", modifier = Modifier.weight(1f)) {
-                if (c.app.syncWithPass(pass)) { c.close(); c.toast("Sincronizando… pode levar um tempo.") }
+                if (c.app.syncWithPass(pass) { err -> c.toast(if (err == null) "Conectado ao servidor. Enviando suas coisas…" else "Não conectou: $err") }) { c.close(); c.toast("Conectando ao servidor…") }
                 else c.toast("Senha incorreta.")
             }
         }

@@ -33,6 +33,9 @@ object Remote {
         return c
     }
 
+    // Último erro de conversa com o servidor (para mostrar à pessoa).
+    @Volatile var lastError: String = ""
+
     // Devolve o texto da resposta, ou null se deu erro.
     fun json(method: String, path: String, token: String, body: String?): String? {
         return try {
@@ -45,8 +48,11 @@ object Remote {
             val code = c.responseCode
             val s = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
             c.disconnect()
-            if (code in 200..299) s else null
-        } catch (_: Exception) { null }
+            if (code in 200..299) s else {
+                lastError = (try { JSONObject(s).optString("error", "") } catch (_: Exception) { "" }).ifEmpty { "erro $code" }
+                null
+            }
+        } catch (e: Exception) { lastError = "sem conexão com o servidor"; null }
     }
 
     fun ok(method: String, path: String, token: String, body: String? = null): Boolean = json(method, path, token, body) != null

@@ -321,15 +321,15 @@ class AppState(private val ctx: Context) {
     }
 
     // Confere a senha local e, se estiver certa, entra no servidor com ela.
-    fun syncWithPass(pass: String): Boolean {
+    fun syncWithPass(pass: String, onDone: (String?) -> Unit = {}): Boolean {
         val o = accounts().optJSONObject(email) ?: return false
         if (hash(pass, o.optString("salt")) != o.optString("hash")) return false
-        serverAuth(pass)
+        serverAuth(pass, onDone)
         return true
     }
 
     // Entra no servidor com o mesmo e-mail e senha (se a conta ainda não existe lá, ela é criada).
-    fun serverAuth(pass: String) {
+    fun serverAuth(pass: String, onDone: (String?) -> Unit = {}) {
         if (!Remote.enabled || pass.isEmpty()) return
         val mail = email; val nm = name; val ty = accountType; val g = artistGenre
         Remote.io.execute {
@@ -337,6 +337,7 @@ class AppState(private val ctx: Context) {
             val o = try { if (r != null) JSONObject(r) else null } catch (_: Exception) { null }
             val tk = o?.optString("token", "") ?: ""
             val id = o?.optString("uid", "") ?: ""
+            val err = Remote.lastError
             if (tk.isNotEmpty()) Remote.onMain {
                 if (email == mail) {
                     token = tk; uid = id
@@ -344,7 +345,8 @@ class AppState(private val ctx: Context) {
                     pushPending()
                     pullFeed()
                 }
-            }
+                onDone(null)
+            } else Remote.onMain { onDone(if (err.isNotEmpty()) err else "o servidor não respondeu") }
         }
     }
 
