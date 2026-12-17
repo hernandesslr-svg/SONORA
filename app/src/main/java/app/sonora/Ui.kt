@@ -253,10 +253,38 @@ fun Avatar(i: Int, size: Dp, ring: Boolean = true) {
 
 @Composable
 fun Verified(size: Dp = 18.dp) {
-    Box(
-        modifier = Modifier.size(size).clip(CircleShape).background(S.PINK),
-        contentAlignment = Alignment.Center
-    ) { Ic(Ico.Check, size * 0.62f, Color.White) }
+    // Selo de pontas arredondadas, laranja suave, com o check branco.
+    androidx.compose.foundation.Canvas(modifier = Modifier.size(size)) {
+        val s = this.size.minDimension
+        val k = s / 24f
+        val n = 16
+        val path = androidx.compose.ui.graphics.Path()
+        for (i in 0 until n) {
+            val r = if (i % 2 == 0) 11.2 else 9.4
+            val a = Math.PI * 2 * i / n - Math.PI / 2
+            val x = (12 + r * Math.cos(a)).toFloat() * k
+            val y = (12 + r * Math.sin(a)).toFloat() * k
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        val brush = Brush.linearGradient(
+            listOf(Color(0xFFF3B678), Color(0xFFE5834F)),
+            start = androidx.compose.ui.geometry.Offset(0f, 0f),
+            end = androidx.compose.ui.geometry.Offset(s, s)
+        )
+        drawPath(path, brush)
+        drawPath(path, brush, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6f * k, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        val chk = androidx.compose.ui.graphics.Path()
+        chk.moveTo(7.6f * k, 12.4f * k); chk.lineTo(10.6f * k, 15.4f * k); chk.lineTo(16.4f * k, 9.2f * k)
+        drawPath(
+            chk, Color.White,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = 2.2f * k,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round
+            )
+        )
+    }
 }
 
 // Mesmo ícone de ondas de sempre (5 barras), só que as barras se mexem como se estivesse tocando.
