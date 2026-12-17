@@ -131,11 +131,11 @@ fun PublishBtn(c: Ctx) {
     ) { Ic(Ico.Plus, 22.dp, Color.White) }
 }
 
-// Ações do topo de todas as abas: [+ só artista] sino e foto do perfil.
+// Ações do topo das abas: [+ só artista, só na aba Mix] sino e foto do perfil.
 @Composable
-fun TopActions(c: Ctx) {
-    if (c.app.isArtist) PublishBtn(c)
-    BellBtn(c)
+fun TopActions(c: Ctx, plus: Boolean = false, bell: Boolean = true) {
+    if (plus && c.app.isArtist) PublishBtn(c)
+    if (bell) BellBtn(c)
     AvatarBtn(c)
 }
 

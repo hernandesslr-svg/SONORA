@@ -53,49 +53,9 @@ private fun WaveBars(modifier: Modifier = Modifier, count: Int, maxH: Int, minH:
 
 @Composable
 fun HomeScreen(c: Ctx) {
-    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-    val greet = if (hour in 5..11) "Bom dia" else if (hour in 12..17) "Boa tarde" else "Boa noite"
-    val sub = if (hour in 5..11) "Que tal começar o dia com música boa?" else if (hour in 12..17) "Uma trilha para a sua tarde." else "Que tal uma boa música para relaxar?"
     val pad = PaddingValues(horizontal = 16.dp)
     Page(glow = true) {
-        TopBar { TopActions(c) }
-        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.size(54.dp).clip(CircleShape).background(Color(0x33FF8A1F)), contentAlignment = Alignment.Center) {
-                Ic(if (greet == "Boa noite") Ico.Moon else Ico.Sun, 28.dp, Color(0xFFFFC98A))
-            }
-            Spacer(Modifier.width(12.dp))
-            Column {
-                T("$greet, ${c.app.name}", 28f, true, S.TX, maxLines = 1)
-                T(sub, 15f, false, S.MU)
-            }
-        }
-
-        // Continuar ouvindo
-        val last = Catalog.track(c.app.lastTrack)?.takeIf { !it.live }
-        if (last != null) {
-            val on = c.player.current?.id == last.id
-            val shownPos = if (on) c.player.pos.toInt() else c.app.lastPos
-            val frac = if (last.dur > 0) (shownPos.toFloat() / last.dur).coerceIn(0f, 1f) else 0f
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).clip(CardShape).background(S.CARD).border(1.dp, S.LN, CardShape)
-                    .clickable {
-                        if (on) c.player.toggle() else { c.player.playList(listOf(last.id)); if (c.app.lastPos > 3) c.player.seek(c.app.lastPos.toFloat()) }
-                    }.padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Art(last.art, Modifier.size(64.dp), RoundedCornerShape(12.dp))
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    T("CONTINUAR OUVINDO", 11f, true, S.PINK)
-                    T(last.title, 17f, true, S.TX, maxLines = 1)
-                    T((Catalog.artist(last.artistId)?.name ?: "") + " · ${mmss(shownPos)} de ${mmss(last.dur)}", 13f, false, S.MU, maxLines = 1)
-                    WaveBars(Modifier.padding(top = 6.dp).height(14.dp), 34, 14, 4, S.PINK, Color(0xFF3A3544), (34 * frac).toInt(), 2, 2)
-                }
-                Spacer(Modifier.width(10.dp))
-                PlayBadge(44.dp, pause = on && c.player.playing)
-            }
-        }
-
+        TopBar { TopActions(c, bell = false) }
         // Para cada momento
         Section("Para cada momento")
         Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

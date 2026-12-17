@@ -381,6 +381,16 @@ fun ProfileScreen(c: Ctx) {
             }
             val ids = a.myTracks.map { it.id }
             ids.forEachIndexed { i, id -> TrackRow(c, id, ids, i) }
+            Section("Seus álbuns")
+            if (a.myAlbums.isEmpty()) {
+                T("Seus álbuns aparecem aqui. Em Publicar, escolha a aba Álbum.", 15f, false, S.MU, Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
+            } else {
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    a.myAlbums.toList().forEach { al ->
+                        CoverCard(al.art, al.title, "${al.year} · ${al.trackIds.size} músicas", 130) { c.openAlbum(al.id) }
+                    }
+                }
+            }
             Section("Seus mix")
             val clips = a.myPosts.filter { it.video.isNotEmpty() }
             if (clips.isEmpty()) {
