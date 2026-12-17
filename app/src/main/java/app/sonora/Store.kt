@@ -314,10 +314,21 @@ class AppState(private val ctx: Context) {
         }
     }
 
-    fun needsServerLogin(): Boolean {
-        if (!loggedIn || !Remote.enabled || token.isNotEmpty()) return false
-        val o = accounts().optJSONObject(email) ?: return false
-        return o.optString("salt") != "google" && o.optString("hash").isNotEmpty()
+    // Não precisa mais pedir senha: a conta entra sozinha (ver serverCred).
+    fun needsServerLogin(): Boolean = false
+
+    // Segredo usado para entrar no servidor, tirado da própria conta salva no aparelho.
+    private fun serverCred(): String {
+        val o = accounts().optJSONObject(email) ?: return ""
+        if (o.optString("salt") == "google") return ""
+        val h = o.optString("hash")
+        return if (h.isEmpty()) "" else "sonora-$h"
+    }
+
+    private var authing = false
+    // Entra no servidor sozinho (sem pedir senha), se ainda não entrou.
+    fun autoServerLogin() {
+        if (loggedIn && Remote.enabled && token.isEmpty()) serverAuth("")
     }
 
     // Confere a senha local e, se estiver certa, entra no servidor com ela.
@@ -330,10 +341,13 @@ class AppState(private val ctx: Context) {
 
     // Entra no servidor com o mesmo e-mail e senha (se a conta ainda não existe lá, ela é criada).
     fun serverAuth(pass: String, onDone: (String?) -> Unit = {}) {
-        if (!Remote.enabled || pass.isEmpty()) return
+        val cred = serverCred()
+        if (!Remote.enabled || cred.isEmpty() || authing) return
+        authing = true
         val mail = email; val nm = name; val ty = accountType; val g = artistGenre
         Remote.io.execute {
-            val r = Remote.json("POST", "/auth", "", JSONObject().put("email", mail).put("password", pass).put("name", nm).put("type", ty).put("genre", g).toString())
+            val r = Remote.json("POST", "/auth", "", JSONObject().put("email", mail).put("password", cred).put("name", nm).put("type", ty).put("genre", g).toString())
+            Remote.onMain { authing = false }
             val o = try { if (r != null) JSONObject(r) else null } catch (_: Exception) { null }
             val tk = o?.optString("token", "") ?: ""
             val id = o?.optString("uid", "") ?: ""

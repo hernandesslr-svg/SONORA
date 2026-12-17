@@ -74,6 +74,7 @@ fun SonoraApp(app: AppState, player: Player) {
     // Servidor: manda o que falta e busca o que os outros publicaram (a cada minuto).
     LaunchedEffect(app.email) {
         while (app.loggedIn) {
+            app.autoServerLogin()
             app.pushPending()
             app.pullFeed()
             kotlinx.coroutines.delay(60_000)
