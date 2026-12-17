@@ -539,6 +539,7 @@ class VideoCtl(private val ctx: Context, private val uri: Uri) {
     private var startAt = 0
     var muted = true
     var loop = false
+    var onComplete: () -> Unit = {}
 
     fun attach(st: android.graphics.SurfaceTexture) {
         release()
@@ -557,6 +558,7 @@ class VideoCtl(private val ctx: Context, private val uri: Uri) {
                 if (startAt > 0) m.seekTo(startAt.toLong(), android.media.MediaPlayer.SEEK_CLOSEST)
                 if (want) m.start()
             }
+            m.setOnCompletionListener { onComplete() }
             m.setOnErrorListener { _, _, _ -> true }
             m.prepareAsync()
         } catch (_: Exception) { }
@@ -626,7 +628,7 @@ fun videoRatio(ctx: Context, uri: Uri): Float {
 
 // Toca o trecho escolhido do vídeo, na proporção 16:9 do Mix. Toque no vídeo ou no botão para pausar e continuar.
 @Composable
-fun ClipPlayer(uri: Uri, startMs: Long, endMs: Long, modifier: Modifier = Modifier, thumb: ImageBitmap? = null, onPos: (Long) -> Unit = {}) {
+fun ClipPlayer(uri: Uri, startMs: Long, endMs: Long, modifier: Modifier = Modifier, thumb: ImageBitmap? = null, seekKey: Int = 0, seekMs: Long = 0L, onPos: (Long) -> Unit = {}) {
     val ctx = LocalContext.current
     val ctl = remember(uri) { VideoCtl(ctx, uri).also { it.muted = false } }
     var started by remember(uri) { mutableStateOf(false) }
@@ -636,18 +638,26 @@ fun ClipPlayer(uri: Uri, startMs: Long, endMs: Long, modifier: Modifier = Modifi
     val e = rememberUpdatedState(endMs)
     val cb = rememberUpdatedState(onPos)
     androidx.compose.runtime.DisposableEffect(uri) { onDispose { ctl.release() } }
+    // Chegou no fim do trecho: volta para o começo e toca de novo, sozinho.
+    ctl.onComplete = { ctl.seek(s.value.toInt()); if (playing) ctl.play() }
     LaunchedEffect(playing) {
         if (playing) ctl.play() else ctl.pause()
         while (playing) {
             delay(80)
             val p = ctl.pos().toLong()
             cb.value(p)
-            if (p >= e.value) {
-                ctl.pause()
+            if (p >= e.value - 60) {
                 ctl.seek(s.value.toInt())
-                playing = false
                 cb.value(s.value)
             }
+        }
+    }
+    // Pedido de quem está arrastando a linha de reprodução.
+    LaunchedEffect(seekKey) {
+        if (seekKey > 0) {
+            started = true
+            ctl.seek(seekMs.toInt())
+            cb.value(seekMs)
         }
     }
     LaunchedEffect(startMs) {
@@ -700,6 +710,8 @@ fun ClipEditor(uri: Uri, onCancel: () -> Unit, onSave: (Long, Long, Long) -> Uni
     var b by remember { mutableStateOf(-1f) }
     if (b < 0f && total > 0) b = maxF
     var pos by remember { mutableStateOf(-1L) }
+    var seekKey by remember { mutableStateOf(0) }
+    var seekMs by remember { mutableStateOf(0L) }
 
     Column(modifier = Modifier.fillMaxSize().background(S.BG).statusBarsPadding()) {
         Row(modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -716,15 +728,24 @@ fun ClipEditor(uri: Uri, onCancel: () -> Unit, onSave: (Long, Long, Long) -> Uni
             uri, (a * total).toLong(), (b * total).toLong(),
             Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp).fillMaxWidth().aspectRatio(CLIP_RATIO),
             thumb = if (idx0 >= 0) frames[idx0] else null,
+            seekKey = seekKey, seekMs = seekMs,
             onPos = { pos = it }
         )
         T("APARAR", 12f, true, S.MU, Modifier.padding(start = 18.dp, top = 20.dp, bottom = 8.dp))
-        BoxWithConstraints(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(64.dp)) {
+        BoxWithConstraints(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(86.dp)) {
             val wpx = constraints.maxWidth.toFloat()
             val dens = LocalDensity.current
             val edge = with(dens) { 28.dp.toPx() }
-            val holder = remember { floatArrayOf(0f, 0f) } // 0: modo (1 esq, 2 dir, 3 meio), 1: deslocamento
-            Row(modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)).background(Color(0xFF17151C))) {
+            val topPx = with(dens) { 22.dp.toPx() }
+            val holder = remember { floatArrayOf(0f, 0f) } // 0: modo (1 esq, 2 dir, 3 meio, 4 linha), 1: posição x
+            fun scrub(x: Float) {
+                val f = (x / wpx).coerceIn(a, b)
+                val ms = (f * total).toLong()
+                pos = ms
+                seekMs = ms
+                seekKey++
+            }
+            Row(modifier = Modifier.padding(top = 22.dp).fillMaxWidth().height(64.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF17151C))) {
                 frames.forEach { f -> Image(bitmap = f, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).fillMaxSize()) }
             }
             Canvas(
@@ -735,11 +756,14 @@ fun ClipEditor(uri: Uri, onCancel: () -> Unit, onSave: (Long, Long, Long) -> Uni
                             val xa = a * wpx
                             val xb = b * wpx
                             holder[0] = when {
+                                p.y < topPx + 6f -> 4f
                                 kotlin.math.abs(x - xa) <= edge && kotlin.math.abs(x - xa) <= kotlin.math.abs(x - xb) -> 1f
                                 kotlin.math.abs(x - xb) <= edge -> 2f
                                 x > xa && x < xb -> 3f
                                 else -> 0f
                             }
+                            holder[1] = x
+                            if (holder[0] == 4f) scrub(x)
                         },
                         onDrag = { change, drag ->
                             change.consume()
@@ -753,26 +777,34 @@ fun ClipEditor(uri: Uri, onCancel: () -> Unit, onSave: (Long, Long, Long) -> Uni
                                     a = na
                                     b = na + wd
                                 }
+                                4 -> {
+                                    holder[1] += drag.x
+                                    scrub(holder[1])
+                                }
                             }
                         }
                     )
                 }
             ) {
                 val sw = size.width
-                val sh = size.height
+                val t = 22.dp.toPx()
+                val sh = size.height - t
                 val xa = a * sw
                 val xb = b * sw
-                drawRect(Color(0xAD000000), Offset(0f, 0f), Size(xa, sh))
-                drawRect(Color(0xAD000000), Offset(xb, 0f), Size(sw - xb, sh))
-                val orange = Color.White
+                drawRect(Color(0xAD000000), Offset(0f, t), Size(xa, sh))
+                drawRect(Color(0xAD000000), Offset(xb, t), Size(sw - xb, sh))
+                val wcol = Color.White
                 val hw = 12.dp.toPx()
-                drawRoundRect(orange, Offset(xa, -4.dp.toPx()), Size(maxOf(hw * 2, xb - xa), sh + 8.dp.toPx()), CornerRadius(10.dp.toPx()), style = Stroke(3.dp.toPx()))
-                drawRoundRect(orange, Offset(xa, -4.dp.toPx()), Size(hw, sh + 8.dp.toPx()), CornerRadius(10.dp.toPx()))
-                drawRoundRect(orange, Offset(maxOf(xb - hw, xa + hw), -4.dp.toPx()), Size(hw, sh + 8.dp.toPx()), CornerRadius(10.dp.toPx()))
-                if (pos >= 0 && total > 0) {
-                    val px = (pos.toFloat() / total * sw).coerceIn(xa, xb)
-                    drawLine(Color.Black, Offset(px, -8.dp.toPx()), Offset(px, sh + 8.dp.toPx()), strokeWidth = 5.dp.toPx())
-                    drawLine(Color.White, Offset(px, -8.dp.toPx()), Offset(px, sh + 8.dp.toPx()), strokeWidth = 3.dp.toPx())
+                drawRoundRect(wcol, Offset(xa, t - 4.dp.toPx()), Size(maxOf(hw * 2, xb - xa), sh + 8.dp.toPx()), CornerRadius(10.dp.toPx()), style = Stroke(3.dp.toPx()))
+                drawRoundRect(wcol, Offset(xa, t - 4.dp.toPx()), Size(hw, sh + 8.dp.toPx()), CornerRadius(10.dp.toPx()))
+                drawRoundRect(wcol, Offset(maxOf(xb - hw, xa + hw), t - 4.dp.toPx()), Size(hw, sh + 8.dp.toPx()), CornerRadius(10.dp.toPx()))
+                if (total > 0) {
+                    val cur = if (pos >= 0) pos else (a * total).toLong()
+                    val px = (cur.toFloat() / total * sw).coerceIn(xa, xb)
+                    drawLine(Color.Black, Offset(px, 10.dp.toPx()), Offset(px, t + sh + 8.dp.toPx()), strokeWidth = 5.dp.toPx())
+                    drawLine(Color.White, Offset(px, 10.dp.toPx()), Offset(px, t + sh + 8.dp.toPx()), strokeWidth = 3.dp.toPx())
+                    drawCircle(Color.Black, 10.dp.toPx(), Offset(px, 11.dp.toPx()))
+                    drawCircle(Color.White, 8.dp.toPx(), Offset(px, 11.dp.toPx()))
                 }
             }
         }
