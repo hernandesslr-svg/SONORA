@@ -1,6 +1,8 @@
 package app.sonora
 
 import android.media.MediaMetadataRetriever
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -226,6 +228,7 @@ fun AuthScreen(c: Ctx) {
                         TypePill("Usuário", "Só ouço", Ico.Headphones, type == "user", Modifier.weight(1f)) { type = "user" }
                         TypePill("Artista", "Publico músicas", Ico.Mic, type == "artist", Modifier.weight(1f)) { type = "artist" }
                     }
+                    T("Escolha agora. Depois não dá para trocar.", 13f, false, S.MU, Modifier.padding(start = 4.dp, top = 8.dp))
                     if (type == "artist") {
                         T("Gênero principal", 13f, true, S.MU, Modifier.padding(start = 4.dp, top = 14.dp))
                         Row(modifier = Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -274,6 +277,38 @@ private fun ProfileRow(icon: ImageVector, title: String, sub: String = "", onCli
     }
 }
 
+// Clipe seu na lista do perfil: miniatura, título, quando postou e ⋮.
+@Composable
+private fun MixRow(c: Ctx, p: Post) {
+    val info by androidx.compose.runtime.produceState<Pair<ImageBitmap?, Int>>(Pair(null, 0), p.video) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                val r = MediaMetadataRetriever()
+                r.setDataSource(p.video)
+                val d = ((r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000L).toInt()
+                val f = r.getFrameAtTime(0)
+                r.release()
+                Pair(f?.asImageBitmap(), d)
+            } catch (_: Exception) { Pair(null, 0) }
+        }
+    }
+    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(modifier = Modifier.size(width = 98.dp, height = 56.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF17151C))) {
+            val th = info.first
+            if (th != null) androidx.compose.foundation.Image(bitmap = th, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            if (info.second > 0) Box(modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(RoundedCornerShape(5.dp)).background(Color(0x99000000)).padding(horizontal = 5.dp, vertical = 1.dp)) {
+                T(mmss(info.second), 11f, true, Color.White)
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            T(p.text.substringBefore("\n"), 17f, true, S.TX, maxLines = 1)
+            T("Clipe · " + p.ago, 13f, false, S.MU)
+        }
+        Box(modifier = Modifier.size(44.dp).clip(CircleShape).clickable { c.sheet("mypost", p.id) }, contentAlignment = Alignment.Center) { Ic(Ico.More, 22.dp, S.TX) }
+    }
+}
+
 @Composable
 fun ProfileScreen(c: Ctx) {
     val a = c.app
@@ -306,7 +341,7 @@ fun ProfileScreen(c: Ctx) {
         Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp).fillMaxWidth().clip(statShape).background(S.CARD).border(1.dp, S.LN, statShape).padding(vertical = 12.dp)) {
             if (a.isArtist) {
                 Stat(a.myTracks.size.toString(), "Músicas")
-                Stat(a.myPosts.size.toString(), "Publicações")
+                Stat(a.myPosts.count { it.video.isNotEmpty() }.toString(), "Clipes")
                 Stat(a.playlists.size.toString(), "Playlists")
             } else {
                 Stat(a.playlists.size.toString(), "Playlists")
@@ -346,31 +381,12 @@ fun ProfileScreen(c: Ctx) {
             }
             val ids = a.myTracks.map { it.id }
             ids.forEachIndexed { i, id -> TrackRow(c, id, ids, i) }
-            Section("Suas publicações")
-            if (a.myPosts.isEmpty()) {
-                T("Suas publicações no Mix aparecem aqui.", 15f, false, S.MU, Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
+            Section("Seus mix")
+            val clips = a.myPosts.filter { it.video.isNotEmpty() }
+            if (clips.isEmpty()) {
+                T("Seus clipes no Mix aparecem aqui.", 15f, false, S.MU, Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
             }
-            a.myPosts.toList().forEach { p ->
-                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        T(p.text.replace("\n", " "), 15f, false, S.TX, maxLines = 2)
-                        T(p.kind + " · " + p.ago, 13f, false, S.MU)
-                    }
-                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).clickable { a.removePost(p.id); c.toast("Publicação removida") }, contentAlignment = Alignment.Center) { Ic(Ico.Trash, 22.dp, S.MU) }
-                }
-            }
-            Box(modifier = Modifier.padding(16.dp)) {
-                GhostButton("Voltar para conta de usuário", modifier = Modifier.fillMaxWidth()) {
-                    a.accountType = "user"; a.save(); c.toast("Agora você é só usuário.")
-                }
-            }
-        } else {
-            Box(modifier = Modifier.padding(16.dp)) {
-                GhostButton("Quero ser artista", Ico.Upload, Modifier.fillMaxWidth()) {
-                    a.becomeArtist(a.artistGenre)
-                    c.toast("Pronto! Agora você pode publicar.")
-                }
-            }
+            clips.forEach { p -> MixRow(c, p) }
         }
         ProfileRow(Ico.Gear, "Configurações", "Conta, áudio e dados do aparelho") { c.nav.open("settings") }
     }
@@ -474,7 +490,7 @@ fun PublishScreen(c: Ctx) {
     Page(glow = true) {
         DetailBar(c, "Publicar")
         if (!c.app.isArtist) {
-            T("Só contas de artista podem publicar. Abra o seu perfil e toque em “Quero ser artista”.", 16f, false, S.MU, Modifier.padding(24.dp), center = true)
+            T("Só contas de artista podem publicar. Escolha “Artista” ao criar a conta.", 16f, false, S.MU, Modifier.padding(24.dp), center = true)
             return@Page
         }
         ChipRow {

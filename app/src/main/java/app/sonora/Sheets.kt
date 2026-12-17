@@ -69,6 +69,7 @@ fun SheetHost(c: Ctx) {
         "logout" -> LogoutModal(c)
         "confirmdel" -> ConfirmDeleteModal(c, s.arg)
         "post" -> PostMenu(c, s.arg)
+        "mypost" -> MyPostMenu(c, s.arg)
     }
 }
 
@@ -418,6 +419,22 @@ private fun SubscribeModal(c: Ctx, plan: String) {
                 c.close()
                 c.toast("Bem-vindo ao Premium! 👑")
             }
+        }
+    }
+}
+
+@Composable
+private fun MyPostMenu(c: Ctx, postId: String) {
+    val p = c.app.myPosts.firstOrNull { it.id == postId } ?: return
+    BottomSheet(onDismiss = { c.close() }) {
+        SheetHeader(1, p.text.substringBefore("\n"), "Clipe · " + p.ago)
+        SheetRow(Ico.Share, "Compartilhar") { c.close(); c.share(p.text.replace("\n", " ") + " (no SONORA)") }
+        Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(S.LN))
+        SheetRow(Ico.Trash, "Apagar clipe", S.RED) {
+            try { if (p.video.isNotEmpty()) java.io.File(p.video).delete() } catch (_: Exception) { }
+            c.app.removePost(p.id)
+            c.close()
+            c.toast("Clipe apagado")
         }
     }
 }
