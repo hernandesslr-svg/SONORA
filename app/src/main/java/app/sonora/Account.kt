@@ -430,7 +430,6 @@ fun PublishScreen(c: Ctx) {
     var title by remember { mutableStateOf("") }
     var genre by remember { mutableStateOf(c.app.artistGenre) }
     var explicit by remember { mutableStateOf(false) }
-    var announce by remember { mutableStateOf(true) }
     var rights by remember { mutableStateOf(false) }
     var fileName by remember { mutableStateOf("") }
     var fileDur by remember { mutableStateOf(0) }
@@ -513,7 +512,6 @@ fun PublishScreen(c: Ctx) {
             Label("Gênero")
             ChipRow { Catalog.genres.forEach { g -> PinkChip(g, genre == g) { genre = g } } }
             SwitchRow("Conteúdo explícito", "", explicit) { explicit = it }
-            SwitchRow("Avisar no Mix", "", announce) { announce = it }
             Row(modifier = Modifier.fillMaxWidth().clickable { rights = !rights }.padding(horizontal = 10.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = rights, onCheckedChange = { rights = it }, colors = CheckboxDefaults.colors(checkedColor = S.PINK, uncheckedColor = Color(0xFF8A8596), checkmarkColor = Color.White))
                 T("Confirmo que a música é minha ou que tenho autorização para publicá-la.", 14f, false, S.TX, Modifier.weight(1f))
@@ -534,7 +532,6 @@ fun PublishScreen(c: Ctx) {
                         } else {
                             val art = if (coverPath.isNotEmpty()) CoverStore.artFor(coverPath) else randomCover
                             val t = c.app.publishTrack(title.trim(), genre, explicit, art, if (fileDur > 0) fileDur else 180, path, coverPath)
-                            if (announce) c.app.publishPost("Lançamento", "Saiu “" + t.title + "”! Ouve aí. 🎵", t.id)
                             c.toast("Música publicada!")
                             c.nav.back()
                         }

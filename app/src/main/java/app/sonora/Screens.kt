@@ -112,39 +112,91 @@ fun HomeScreen(c: Ctx) {
 
 // ───────────── Mix (publicações e clipes dos artistas) ─────────────
 // Clipe publicado pelo artista: miniatura com play; ao tocar, o vídeo toca no próprio card.
+// Se o arquivo já tem faixas pretas gravadas (vídeo vertical com o filme no meio), o card mostra só a parte com imagem.
+private class ClipInfo(val bmp: androidx.compose.ui.graphics.ImageBitmap, val x0: Float, val y0: Float, val x1: Float, val y1: Float)
+
+private fun clipInfo(path: String): ClipInfo? {
+    return try {
+        val r = android.media.MediaMetadataRetriever()
+        r.setDataSource(path)
+        val dur = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        var first: android.graphics.Bitmap? = null
+        var x0 = 1f; var y0 = 1f; var x1 = 0f; var y1 = 0f
+        for (k in listOf(0.1f, 0.3f, 0.5f, 0.7f)) {
+            val f = r.getFrameAtTime((dur * 1000L * k).toLong(), android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: continue
+            if (first == null) first = f
+            val w = 80
+            val h = (80f * f.height / f.width).toInt().coerceAtLeast(1)
+            val sm = android.graphics.Bitmap.createScaledBitmap(f, w, h, true)
+            val px = IntArray(w * h)
+            sm.getPixels(px, 0, w, 0, 0, w, h)
+            var rx0 = w; var rx1 = -1; var ry0 = h; var ry1 = -1
+            for (y in 0 until h) for (x in 0 until w) {
+                val p = px[y * w + x]
+                val l = maxOf((p shr 16) and 255, (p shr 8) and 255, p and 255)
+                if (l > 40) {
+                    if (x < rx0) rx0 = x
+                    if (x > rx1) rx1 = x
+                    if (y < ry0) ry0 = y
+                    if (y > ry1) ry1 = y
+                }
+            }
+            if (rx1 >= 0) {
+                x0 = minOf(x0, rx0 / w.toFloat()); x1 = maxOf(x1, (rx1 + 1) / w.toFloat())
+                y0 = minOf(y0, ry0 / h.toFloat()); y1 = maxOf(y1, (ry1 + 1) / h.toFloat())
+            }
+        }
+        r.release()
+        val fb = first ?: return null
+        if (x1 <= x0 || y1 <= y0 || (x1 - x0) * (y1 - y0) < 0.2f) { x0 = 0f; y0 = 0f; x1 = 1f; y1 = 1f }
+        if (x0 < 0.02f) x0 = 0f
+        if (y0 < 0.02f) y0 = 0f
+        if (x1 > 0.98f) x1 = 1f
+        if (y1 > 0.98f) y1 = 1f
+        ClipInfo(fb.asImageBitmap(), x0, y0, x1, y1)
+    } catch (_: Exception) { null }
+}
+
 @Composable
 private fun ClipView(c: Ctx, path: String) {
     var playing by remember(path) { mutableStateOf(false) }
-    val thumb = remember(path) {
-        try {
-            val r = android.media.MediaMetadataRetriever()
-            r.setDataSource(path)
-            val b = r.getFrameAtTime(0)
-            r.release()
-            b?.asImageBitmap()
-        } catch (_: Exception) { null }
+    val info by androidx.compose.runtime.produceState<ClipInfo?>(null, path) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { clipInfo(path) }
     }
-    val ratio = if (thumb != null && thumb.height > 0) (thumb.width.toFloat() / thumb.height).coerceIn(0.5f, 2.4f) else 1.78f
-    Box(modifier = Modifier.padding(horizontal = 10.dp).fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(12.dp))) {
-        if (playing) {
-            androidx.compose.ui.viewinterop.AndroidView(
-                factory = { ctx ->
-                    android.widget.VideoView(ctx).apply {
-                        setVideoPath(path)
-                        setOnPreparedListener { start() }
-                        setOnCompletionListener { playing = false }
-                        setOnErrorListener { _, _, _ -> playing = false; true }
-                    }
-                },
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            if (thumb != null) androidx.compose.foundation.Image(
-                bitmap = thumb, contentDescription = null,
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+    val inf = info
+    val ratio = if (inf != null) {
+        ((inf.x1 - inf.x0) * inf.bmp.width / ((inf.y1 - inf.y0) * inf.bmp.height)).coerceIn(0.4f, 3f)
+    } else 1.78f
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier = Modifier.padding(horizontal = 10.dp).fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(12.dp)).background(Color(0xFF17151C))
+    ) {
+        if (inf != null) {
+            val iw = maxWidth / (inf.x1 - inf.x0)
+            val ih = maxHeight / (inf.y1 - inf.y0)
             Box(
+                modifier = Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(iw, ih).offset(-iw * inf.x0, -ih * inf.y0)
+            ) {
+                if (playing) {
+                    androidx.compose.ui.viewinterop.AndroidView(
+                        factory = { ctx ->
+                            android.widget.VideoView(ctx).apply {
+                                setVideoPath(path)
+                                setOnPreparedListener { start() }
+                                setOnCompletionListener { playing = false }
+                                setOnErrorListener { _, _, _ -> playing = false; true }
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    androidx.compose.foundation.Image(
+                        bitmap = inf.bmp, contentDescription = null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+            if (!playing) Box(
                 modifier = Modifier.fillMaxSize().clickable {
                     if (c.player.playing) c.player.toggle()
                     playing = true
@@ -220,22 +272,20 @@ private fun PostCard(c: Ctx, p: Post) {
 @Composable
 fun MixScreen(c: Ctx) {
     var tab by remember { mutableStateOf("Para você") }
-    val all = c.app.myPosts.toList() + Catalog.posts
+    val all = (c.app.myPosts.toList() + Catalog.posts).filter { it.video.isNotEmpty() }
     val list = when (tab) {
         "Seguindo" -> all.filter { c.app.followed.contains(it.artistId) }
-        "Lançamentos" -> all.filter { it.kind == "Lançamento" }
-        "Bastidores" -> all.filter { it.kind == "Bastidores" }
         else -> all
     }
     Page(glow = true) {
         TopBar { TopActions(c) }
-        BigTitle("Mix", "Novidades, clipes e conteúdos dos artistas")
+        BigTitle("Mix", "Clipes dos artistas")
         ChipRow {
-            listOf("Para você", "Seguindo", "Lançamentos", "Bastidores").forEach { t -> PinkChip(t, tab == t) { tab = t } }
+            listOf("Para você", "Seguindo").forEach { t -> PinkChip(t, tab == t) { tab = t } }
         }
         if (list.isEmpty()) {
             T(
-                if (tab == "Seguindo") "Você ainda não segue ninguém. Abra a página de um artista e toque em Seguir." else "Nada por aqui ainda.",
+                if (tab == "Seguindo") "Você ainda não segue ninguém. Abra a página de um artista e toque em Seguir." else "Nenhum clipe por aqui ainda.",
                 16f, false, S.MU, Modifier.padding(24.dp), center = true
             )
         }
