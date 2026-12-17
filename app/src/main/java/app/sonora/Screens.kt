@@ -115,7 +115,7 @@ fun HomeScreen(c: Ctx) {
 }
 
 // ───────────── Mix (publicações e clipes dos artistas) ─────────────
-// Clipe publicado pelo artista. Toca sozinho (sem som) quando está no meio da tela; toque pausa.
+// Clipe publicado pelo artista. Toca sozinho (com som) quando está no meio da tela; toque pausa.
 // Se o arquivo já tem faixas pretas gravadas, o card mostra só a parte com imagem.
 object ClipFocus {
     val cand = androidx.compose.runtime.mutableStateMapOf<String, Float>()
@@ -129,18 +129,23 @@ private fun ClipView(c: Ctx, path: String) {
     val info by androidx.compose.runtime.produceState<ClipInfo?>(null, path) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { clipInfo(ctx, uri) }
     }
-    val ctl = remember(path) { VideoCtl(ctx, uri).also { it.loop = true } }
+    val ctl = remember(path) { VideoCtl(ctx, uri).also { it.loop = true; it.muted = false } }
     var userPaused by remember(path) { mutableStateOf(false) }
-    var muted by remember(path) { mutableStateOf(true) }
+    var muted by remember(path) { mutableStateOf(false) }
     val active = ClipFocus.active == path
     val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * androidx.compose.ui.platform.LocalDensity.current.density
     androidx.compose.runtime.DisposableEffect(path) { onDispose { ClipFocus.cand.remove(path); ctl.release() } }
     androidx.compose.runtime.LaunchedEffect(active) { if (!active) userPaused = false }
     val playing = active && !userPaused
-    androidx.compose.runtime.LaunchedEffect(playing) { if (playing) ctl.play() else ctl.pause() }
+    androidx.compose.runtime.LaunchedEffect(playing) {
+        if (playing) {
+            // O clipe toca com som: pausa a música que estiver tocando.
+            if (c.player.playing) c.player.toggle()
+            ctl.play()
+        } else ctl.pause()
+    }
     androidx.compose.runtime.LaunchedEffect(muted) {
         ctl.applyMuted(muted)
-        if (!muted && c.player.playing) c.player.toggle()
     }
     val inf = info
     val frame = Modifier.padding(horizontal = 10.dp).fillMaxWidth().aspectRatio(CLIP_RATIO).clip(RoundedCornerShape(12.dp)).background(Color(0xFF17151C))
