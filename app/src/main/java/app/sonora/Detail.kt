@@ -391,34 +391,84 @@ fun NotifsScreen(c: Ctx) {
 fun SettingsScreen(c: Ctx) {
     Page(glow = true) {
         DetailBar(c, "Configurações")
-        Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Avatar(1, 72.dp)
+        val cardShape = RoundedCornerShape(18.dp)
+        // Cabeçalho com foto, nome e plano
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(cardShape).background(S.CARD).border(1.dp, S.LN, cardShape).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Avatar(1, 64.dp)
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
-                T(c.app.name, 24f, true, S.TX, maxLines = 1)
-                T(if (c.app.premium) "Plano Premium ${c.app.plan}" else "Plano Grátis", 15f, false, if (c.app.premium) S.PINK else S.MU)
+                T(c.app.name, 22f, true, S.TX, maxLines = 1)
+                Spacer(Modifier.height(4.dp))
+                Box(modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (c.app.premium) PinkBrush else SolidColor(Color(0xFF26222D))).padding(horizontal = 10.dp, vertical = 2.dp)) {
+                    T(if (c.app.premium) "Premium ${c.app.plan}" else "Plano Grátis", 12f, true, Color.White)
+                }
             }
-            Box(modifier = Modifier.size(44.dp).clip(CircleShape).clickable { c.sheet("name") }, contentAlignment = Alignment.Center) { Ic(Ico.Edit, 24.dp, S.TX) }
+            Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(Color(0x14FFFFFF)).clickable { c.sheet("name") }, contentAlignment = Alignment.Center) { Ic(Ico.Edit, 22.dp, S.TX) }
         }
-        Section("Plano")
-        SheetRow(Ico.Crown, if (c.app.premium) "Gerenciar assinatura" else "Conhecer o Premium") { c.nav.goTab(Tab.Premium) }
-        Section("Áudio")
-        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PinkChip("Normal · 128 kbps", c.app.quality == "Normal") { c.app.quality = "Normal"; c.app.save() }
-            PinkChip("Alta · 320 kbps", c.app.quality == "Alta") {
-                if (c.isPremiumOr("O áudio de alta qualidade é do plano Premium.")) { c.app.quality = "Alta"; c.app.save() }
+        SetTitle("Plano")
+        SetGroup {
+            SetItem(Ico.Crown, if (c.app.premium) "Gerenciar assinatura" else "Conhecer o Premium", if (c.app.premium) "Premium ${c.app.plan}" else "Sem anúncios e áudio em alta qualidade", last = true) { c.nav.goTab(Tab.Premium) }
+        }
+        SetTitle("Áudio")
+        SetGroup {
+            Column(modifier = Modifier.padding(14.dp)) {
+                T("Qualidade da reprodução", 15f, false, S.MU)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PinkChip("Normal · 128 kbps", c.app.quality == "Normal") { c.app.quality = "Normal"; c.app.save() }
+                    PinkChip("Alta · 320 kbps", c.app.quality == "Alta") {
+                        if (c.isPremiumOr("O áudio de alta qualidade é do plano Premium.")) { c.app.quality = "Alta"; c.app.save() }
+                    }
+                }
             }
         }
-        Section("Conta")
-        T(c.app.email, 14f, false, S.MU, Modifier.padding(horizontal = 16.dp, vertical = 2.dp), maxLines = 1)
-        SheetRow(Ico.Back, "Sair da conta") { c.sheet("logout") }
-        Section("Dados do aparelho")
-        SheetRow(Ico.Clock, "Limpar buscas recentes") { c.app.searches.clear(); c.app.save(); c.toast("Buscas apagadas") }
-        SheetRow(Ico.Queue, "Limpar histórico de reprodução") { c.app.recents.clear(); c.app.save(); c.toast("Histórico apagado") }
-        SheetRow(Ico.ArrowDown, "Remover todos os downloads") { c.app.downloads.clear(); c.app.save(); c.toast("Downloads removidos") }
-        SheetRow(Ico.Trash, "Redefinir o app de teste", S.RED) { c.app.reset(); c.toast("App redefinido") }
-        T("SONORA · versão de exemplo, sem servidor. As músicas são sintetizadas no aparelho.", 13f, false, S.MU, Modifier.padding(16.dp))
+        SetTitle("Conta")
+        SetGroup {
+            SetItem(Ico.User, "E-mail", c.app.email, chevron = false) { }
+            SetItem(Ico.Back, "Sair da conta", last = true) { c.sheet("logout") }
+        }
+        SetTitle("Dados do aparelho")
+        SetGroup {
+            SetItem(Ico.Clock, "Limpar buscas recentes") { c.app.searches.clear(); c.app.save(); c.toast("Buscas apagadas") }
+            SetItem(Ico.Queue, "Limpar histórico de reprodução") { c.app.recents.clear(); c.app.save(); c.toast("Histórico apagado") }
+            SetItem(Ico.ArrowDown, "Remover todos os downloads", last = true) { c.app.downloads.clear(); c.app.save(); c.toast("Downloads removidos") }
+        }
+        Spacer(Modifier.height(24.dp))
     }
+}
+
+@Composable
+private fun SetTitle(text: String) {
+    T(text, 14f, true, S.MU, Modifier.padding(start = 20.dp, end = 16.dp, top = 18.dp, bottom = 8.dp))
+}
+
+@Composable
+private fun SetGroup(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(shape).background(S.CARD).border(1.dp, S.LN, shape), content = content)
+}
+
+@Composable
+private fun SetItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String = "",
+    last: Boolean = false, chevron: Boolean = true, onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(Color(0x14FFFFFF)), contentAlignment = Alignment.Center) { Ic(icon, 22.dp, S.TX) }
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            T(title, 16f, false, S.TX, maxLines = 1)
+            if (sub.isNotEmpty()) T(sub, 13f, false, S.MU, maxLines = 1)
+        }
+        if (chevron) Ic(Ico.ChevR, 18.dp, S.MU)
+    }
+    if (!last) Box(modifier = Modifier.padding(start = 66.dp).fillMaxWidth().height(1.dp).background(S.LN))
 }
 
 // ───────────── Fila ─────────────
