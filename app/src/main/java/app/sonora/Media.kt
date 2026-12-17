@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -386,7 +388,7 @@ fun PhotoEditor(uri: Uri, circle: Boolean, tt: String, ts: String, td: Int, onCa
                     }
                 }
                 // Faixa de cima com Cancelar e Salvar.
-                val topPad = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                val topPad = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                 Box(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(topPad + 52.dp).background(Color(0x8C000000)))
                 Row(
                     modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().height(52.dp).padding(horizontal = 8.dp),
