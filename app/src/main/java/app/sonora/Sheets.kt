@@ -1,4 +1,4 @@
-package app.qinbly.teste
+package app.sonora
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable

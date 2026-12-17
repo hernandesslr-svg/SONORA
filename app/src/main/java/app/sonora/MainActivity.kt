@@ -1,4 +1,4 @@
-package app.qinbly.teste
+package app.sonora
 
 import android.graphics.Color as AColor
 import android.os.Bundle

@@ -1,4 +1,4 @@
-package app.qinbly.teste
+package app.sonora
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode

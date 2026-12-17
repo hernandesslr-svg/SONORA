@@ -1,4 +1,4 @@
-package app.qinbly.teste
+package app.sonora
 
 import android.media.AudioAttributes
 import android.media.AudioFormat

@@ -1,4 +1,4 @@
-package app.qinbly.teste
+package app.sonora
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf

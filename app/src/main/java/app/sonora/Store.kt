@@ -1,4 +1,4 @@
-package app.qinbly.teste
+package app.sonora
 
 import android.content.Context
 import androidx.compose.runtime.getValue

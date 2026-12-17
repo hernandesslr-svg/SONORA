@@ -1,4 +1,4 @@
-package app.qinbly.teste
+package app.sonora
 
 import android.media.MediaMetadataRetriever
 import android.provider.OpenableColumns

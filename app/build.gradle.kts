@@ -5,12 +5,12 @@ plugins {
 }
 
 android {
-    namespace = "app.qinbly.teste"
+    namespace = "app.sonora"
     compileSdk = 35
 
     defaultConfig {
-        // Pacote do app (não mudar: o login com Google está registrado com ele).
-        applicationId = "app.qinbly.teste"
+        // Pacote do app: o login com Google é registrado com ele (app.sonora).
+        applicationId = "app.sonora"
         minSdk = 26
         targetSdk = 35
         // O CI manda o número da execução: cada APK novo tem versionCode maior, então o Android sempre aceita como atualização.

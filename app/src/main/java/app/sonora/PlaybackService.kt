@@ -1,4 +1,4 @@
-package app.qinbly.teste
+package app.sonora
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -21,9 +21,9 @@ import android.os.IBinder
 class PlaybackService : Service() {
     companion object {
         @Volatile var player: Player? = null
-        const val A_PREV = "app.qinbly.teste.PREV"
-        const val A_TOGGLE = "app.qinbly.teste.TOGGLE"
-        const val A_NEXT = "app.qinbly.teste.NEXT"
+        const val A_PREV = "app.sonora.PREV"
+        const val A_TOGGLE = "app.sonora.TOGGLE"
+        const val A_NEXT = "app.sonora.NEXT"
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
