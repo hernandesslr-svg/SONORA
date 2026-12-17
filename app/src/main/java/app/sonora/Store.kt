@@ -56,6 +56,8 @@ class AppState(private val ctx: Context) {
     val savedPosts = mutableStateListOf<String>()
     val comments = mutableStateMapOf<String, List<String>>()
     val clipViews = mutableStateMapOf<String, Int>()
+    val viewedClips = mutableStateListOf<String>()
+    val watchSecs = HashMap<String, Int>()
 
     init { load() }
 
@@ -106,6 +108,7 @@ class AppState(private val ctx: Context) {
             searches.addAll(strings(o.optJSONArray("searches")))
             likedPosts.addAll(strings(o.optJSONArray("likedPosts")))
             savedPosts.addAll(strings(o.optJSONArray("savedPosts")))
+            viewedClips.addAll(strings(o.optJSONArray("viewedClips")))
             val cvo = o.optJSONObject("clipViews")
             if (cvo != null) cvo.keys().forEach { k -> clipViews[k] = cvo.optInt(k, 0) }
             val pls = o.optJSONArray("playlists")
@@ -158,6 +161,7 @@ class AppState(private val ctx: Context) {
         val cvj = JSONObject()
         clipViews.forEach { (k, v) -> cvj.put(k, v) }
         o.put("clipViews", cvj)
+        o.put("viewedClips", JSONArray(viewedClips.toList()))
         val pls = JSONArray()
         playlists.forEach { p ->
             val po = JSONObject()
@@ -215,14 +219,15 @@ class AppState(private val ctx: Context) {
         save()
     }
 
-    fun removePost(id: String) { myPosts.removeAll { it.id == id }; clipViews.remove(id); save() }
-    fun addView(id: String) { clipViews[id] = (clipViews[id] ?: 0) + 1; save() }
+    fun removePost(id: String) { myPosts.removeAll { it.id == id }; clipViews.remove(id); viewedClips.remove(id); watchSecs.remove(id); save() }
+    // Uma visualização por usuário, só depois de 1 minuto assistido.
+    fun addView(id: String) { if (viewedClips.contains(id)) return; viewedClips.add(id); clipViews[id] = (clipViews[id] ?: 0) + 1; save() }
 
     fun reset() {
         artistGenre = "Pop"; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
         premium = false; plan = "Mensal"; quality = "Normal"; unread = 3
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
-        followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear()
+        followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear()
         followed.addAll(listOf("luna", "rafa"))
         liked.addAll(listOf("t0", "t28", "t24"))
         save()
@@ -241,7 +246,7 @@ class AppState(private val ctx: Context) {
         accountType = ""; artistGenre = "Pop"; gender = "o"; about = ""; photo = ""; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
         name = "João"; premium = false; hadPremium = false; plan = "Mensal"; quality = "Normal"; unread = 3
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
-        followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear()
+        followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear()
     }
 
     // Cria a conta e já entra. Devolve a mensagem de erro, ou null se deu certo.

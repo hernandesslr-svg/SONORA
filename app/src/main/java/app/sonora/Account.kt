@@ -573,7 +573,7 @@ fun PublishScreen(c: Ctx) {
             } else {
                 ClipPlayer(cu0, clipStart, clipEnd, Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(CLIP_RATIO))
                 T(clipName, 15f, true, S.TX, Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp), maxLines = 1)
-                T(mmss(((clipEnd - clipStart) / 1000).toInt()) + " de " + mmss((clipTotal / 1000).toInt()) + " · máximo 5:30", 13f, false, S.MU, Modifier.padding(start = 20.dp))
+                T(mmss(((clipEnd - clipStart) / 1000).toInt()) + " de " + mmss((clipTotal / 1000).toInt()) + " · mínimo 1:00 · máximo 5:30", 13f, false, S.MU, Modifier.padding(start = 20.dp))
                 Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GhostButton("Editar vídeo", modifier = Modifier.weight(1f)) { startClipEdit(c, cu0, clipDone) }
                     GhostButton("Trocar vídeo", modifier = Modifier.weight(1f)) { startClipFlow(c, clipDone) }
@@ -588,6 +588,7 @@ fun PublishScreen(c: Ctx) {
                     if (busy) return@PinkButton
                     val cu = clipUri
                     if (cu == null) c.toast("Escolha o vídeo do clipe.")
+                    else if (clipEnd - clipStart < CLIP_MIN_MS - 500L) c.toast("O clipe precisa ter no mínimo 1 minuto.")
                     else if (clipTitle.isBlank()) c.toast("Dê um título para o clipe.")
                     else {
                         busy = true

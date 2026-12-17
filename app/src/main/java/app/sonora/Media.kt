@@ -87,7 +87,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 const val CLIP_MAX_MS = 330_000L
-private const val CLIP_MIN_MS = 5_000L
+const val CLIP_MIN_MS = 60_000L
 
 // ---------- Fluxos (galeria -> editor), mostrados em tela cheia por cima de tudo ----------
 
