@@ -62,7 +62,7 @@ fun SonoraApp(app: AppState, player: Player) {
     val c = remember { Ctx(context, app, player, nav, host) }
 
     // Deixa uma música pronta no mini player (sem tocar).
-    LaunchedEffect(Unit) { player.preload(app.recents.firstOrNull() ?: "t28") }
+    LaunchedEffect(Unit) { player.preload(app.lastTrack.ifEmpty { app.recents.firstOrNull() ?: "t28" }) }
     // Pede as autorizações do app logo na primeira vez que a pessoa entra.
     val permLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
@@ -137,6 +137,8 @@ fun SonoraApp(app: AppState, player: Player) {
                             "album" -> AlbumScreen(c, top.arg)
                             "artist" -> ArtistScreen(c, top.arg)
                             "genre" -> GenreScreen(c, top.arg)
+                            "mood" -> MoodScreen(c, top.arg)
+                            "albumedit" -> EditAlbumScreen(c, top.arg)
                             "list" -> ListScreen(c, top.arg)
                             "notifs" -> NotifsScreen(c)
                             "settings" -> SettingsScreen(c)

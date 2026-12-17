@@ -160,6 +160,7 @@ object Ico {
     val ArrowDown: ImageVector by lazy { line("arrow_down", "M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14", 1.8f) }
     val Share: ImageVector by lazy { line("share", "M18 8a3 3 0 1 0 0-6a3 3 0 0 0 0 6zM6 15a3 3 0 1 0 0-6a3 3 0 0 0 0 6zM18 22a3 3 0 1 0 0-6a3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4", 1.6f) }
     val Sun: ImageVector by lazy { line("sun", "M12 16.5a4.5 4.5 0 1 0 0-9a4.5 4.5 0 0 0 0 9zM12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8", 1.7f) }
+    val Grip: ImageVector by lazy { line("grip", "M5 8h14M5 12h14M5 16h14", 2f) }
     val Edit: ImageVector by lazy { line("edit", "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4", 1.7f) }
     val Volume: ImageVector by lazy { line("volume", "M4 9v6h4l5 4V5L8 9H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12", 1.8f) }
     val Mute: ImageVector by lazy { line("mute", "M4 9v6h4l5 4V5L8 9H4zM17 9l5 6M22 9l-5 6", 1.8f) }
@@ -438,11 +439,38 @@ fun Section(title: String, onAll: (() -> Unit)? = null, all: String = "Ver todos
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        T(title, 22f, true, S.TX, Modifier.weight(1f))
-        if (onAll != null) Row(modifier = Modifier.clickable { onAll() }, verticalAlignment = Alignment.CenterVertically) {
-            T(all, 15f, true, S.TX)
-            Ic(Ico.ChevR, 15.dp, S.TX)
+        EqMark()
+        T(title, 21f, true, S.TX, Modifier.weight(1f))
+        if (onAll != null) {
+            val pill = RoundedCornerShape(15.dp)
+            Row(
+                modifier = Modifier.height(30.dp).clip(pill).border(1.dp, Color(0x59FFFFFF), pill).clickable { onAll() }.padding(start = 12.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                T(all, 13f, true, Color.White)
+                Ic(Ico.ChevR, 14.dp, Color.White)
+            }
         }
+    }
+}
+
+// Marca do SONORA: três barrinhas de equalizador antes do título de cada seção.
+@Composable
+fun EqMark() {
+    Row(modifier = Modifier.padding(end = 9.dp).height(18.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
+        Box(modifier = Modifier.width(3.dp).height(8.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFFF9A2E)))
+        Box(modifier = Modifier.width(3.dp).height(18.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFFF7A2B)))
+        Box(modifier = Modifier.width(3.dp).height(12.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFFF5A2B)))
+    }
+}
+
+// Linha de plays: branca e meio transparente.
+@Composable
+fun PlaysLine(text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Ic(Ico.Play, 11.dp, Color(0x99FFFFFF))
+        Spacer(Modifier.width(5.dp))
+        T(text, 13f, false, Color(0x99FFFFFF), maxLines = 1)
     }
 }
 

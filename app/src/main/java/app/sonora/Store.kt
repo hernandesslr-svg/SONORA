@@ -34,6 +34,11 @@ class AppState(private val ctx: Context) {
     var artistGenre by mutableStateOf("Pop")
     val myTracks = mutableStateListOf<Track>()
     val myPosts = mutableStateListOf<Post>()
+    val myAlbums = mutableStateListOf<Album>()
+    val trackPlays = mutableStateMapOf<String, Int>()
+    val playedTracks = mutableStateListOf<String>()
+    var lastTrack by mutableStateOf("")
+    var lastPos by mutableStateOf(0)
     val isArtist: Boolean get() = accountType == "artist"
     // Selo de verificado: aparece automaticamente, só em conta de artista.
     val isVerifiedArtist: Boolean get() = isArtist
@@ -90,8 +95,18 @@ class AppState(private val ctx: Context) {
             val mt = o.optJSONArray("myTracks")
             if (mt != null) for (i in 0 until mt.length()) {
                 val t = mt.getJSONObject(i)
-                myTracks.add(Track(t.getString("id"), t.getString("title"), "me", "", t.optString("cover", "").let { cv -> if (cv.isNotEmpty()) CoverStore.artFor(cv) else t.optInt("art") }, t.optInt("dur", 180), t.optString("genre", "Pop"), t.optInt("seed"), explicit = t.optBoolean("explicit"), file = t.optString("file", ""), cover = t.optString("cover", "")))
+                myTracks.add(Track(t.getString("id"), t.getString("title"), "me", "", t.optString("cover", "").let { cv -> if (cv.isNotEmpty()) CoverStore.artFor(cv) else t.optInt("art") }, t.optInt("dur", 180), t.optString("genre", "Pop"), t.optInt("seed"), explicit = t.optBoolean("explicit"), file = t.optString("file", ""), cover = t.optString("cover", ""), moods = strings(t.optJSONArray("moods"))))
             }
+            val ma = o.optJSONArray("myAlbums")
+            if (ma != null) for (i in 0 until ma.length()) {
+                val al = ma.getJSONObject(i)
+                val cv = al.optString("cover", "")
+                myAlbums.add(Album(al.getString("id"), al.getString("title"), "me", if (cv.isNotEmpty()) CoverStore.artFor(cv) else al.optInt("art"), al.optInt("year", 2026), strings(al.optJSONArray("tracks")), cv, al.optString("genre", "")))
+            }
+            playedTracks.addAll(strings(o.optJSONArray("playedTracks")))
+            val tpo = o.optJSONObject("trackPlays")
+            if (tpo != null) tpo.keys().forEach { k -> trackPlays[k] = tpo.optInt(k, 0) }
+            lastTrack = o.optString("lastTrack", ""); lastPos = o.optInt("lastPos", 0)
             val mp = o.optJSONArray("myPosts")
             if (mp != null) for (i in 0 until mp.length()) {
                 val p = mp.getJSONObject(i)
@@ -138,10 +153,23 @@ class AppState(private val ctx: Context) {
             val to = JSONObject()
             to.put("id", t.id); to.put("title", t.title); to.put("art", t.art); to.put("dur", t.dur)
             to.put("genre", t.genre); to.put("seed", t.seed); to.put("explicit", t.explicit)
-            to.put("file", t.file); to.put("cover", t.cover)
+            to.put("file", t.file); to.put("cover", t.cover); to.put("moods", JSONArray(t.moods))
             mt.put(to)
         }
         o.put("myTracks", mt)
+        val ma = JSONArray()
+        myAlbums.forEach { al ->
+            val ao = JSONObject()
+            ao.put("id", al.id); ao.put("title", al.title); ao.put("art", al.art); ao.put("year", al.year)
+            ao.put("tracks", JSONArray(al.trackIds)); ao.put("cover", al.cover); ao.put("genre", al.genre)
+            ma.put(ao)
+        }
+        o.put("myAlbums", ma)
+        o.put("playedTracks", JSONArray(playedTracks.toList()))
+        val tpj = JSONObject()
+        trackPlays.forEach { (k, v) -> tpj.put(k, v) }
+        o.put("trackPlays", tpj)
+        o.put("lastTrack", lastTrack); o.put("lastPos", lastPos)
         val mp = JSONArray()
         myPosts.forEach { p ->
             val po = JSONObject()
@@ -180,9 +208,11 @@ class AppState(private val ctx: Context) {
     // Atualiza o perfil do artista no catálogo (nome, gênero e músicas publicadas).
     fun syncMe() {
         Catalog.extra.clear()
+        Catalog.extraAlbums.clear()
         if (isArtist || myTracks.isNotEmpty()) {
             Catalog.me = Artist("me", name, artistGenre, avatarIndex, if (about.isBlank()) "Artista no SONORA." else about, "0")
             Catalog.extra.addAll(myTracks)
+            Catalog.extraAlbums.addAll(myAlbums)
         } else Catalog.me = null
     }
 
@@ -193,8 +223,8 @@ class AppState(private val ctx: Context) {
         save()
     }
 
-    fun publishTrack(title: String, genre: String, explicit: Boolean, art: Int, dur: Int, file: String = "", cover: String = ""): Track {
-        val t = Track("m" + System.currentTimeMillis(), title, "me", "", art, dur.coerceAtLeast(30), genre, (title.hashCode() and 0x7fffffff) % 997, explicit = explicit, file = file, cover = cover)
+    fun publishTrack(title: String, genre: String, explicit: Boolean, art: Int, dur: Int, file: String = "", cover: String = "", moods: List<String> = emptyList()): Track {
+        val t = Track("m" + System.currentTimeMillis(), title, "me", "", art, dur.coerceAtLeast(30), genre, (title.hashCode() and 0x7fffffff) % 997, explicit = explicit, file = file, cover = cover, moods = moods)
         myTracks.add(0, t)
         syncMe()
         save()
@@ -210,7 +240,46 @@ class AppState(private val ctx: Context) {
         myTracks.removeAll { it.id == id }
         liked.remove(id); recents.remove(id); downloads.remove(id)
         playlists.forEach { it.tracks.remove(id) }
+        for (i in myAlbums.indices) {
+            val al = myAlbums[i]
+            if (al.trackIds.contains(id)) myAlbums[i] = al.copy(trackIds = al.trackIds.filter { it != id })
+        }
+        trackPlays.remove(id); playedTracks.remove(id)
+        if (lastTrack == id) { lastTrack = ""; lastPos = 0 }
         syncMe()
+        save()
+    }
+
+    // Álbuns do artista.
+    fun publishAlbum(title: String, year: Int, genre: String, art: Int, cover: String, ids: List<String>): Album {
+        val al = Album("ma" + System.currentTimeMillis(), title.trim(), "me", art, year, ids, cover, genre)
+        myAlbums.add(0, al)
+        syncMe()
+        save()
+        return al
+    }
+
+    fun updateAlbum(al: Album) {
+        val i = myAlbums.indexOfFirst { it.id == al.id }
+        if (i >= 0) myAlbums[i] = al
+        syncMe()
+        save()
+    }
+
+    fun deleteAlbum(id: String) {
+        myAlbums.removeAll { it.id == id }
+        savedAlbums.remove(id)
+        syncMe()
+        save()
+    }
+
+    fun playsOf(t: Track): Int = t.plays + (trackPlays[t.id] ?: 0)
+
+    // 1 play por usuário, depois de 30 segundos ouvidos.
+    fun addPlay(id: String) {
+        if (playedTracks.contains(id)) return
+        playedTracks.add(id)
+        trackPlays[id] = (trackPlays[id] ?: 0) + 1
         save()
     }
 
@@ -227,7 +296,7 @@ class AppState(private val ctx: Context) {
         artistGenre = "Pop"; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
         premium = false; plan = "Mensal"; quality = "Normal"; unread = 3
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
-        followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear()
+        followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0
         followed.addAll(listOf("luna", "rafa"))
         liked.addAll(listOf("t0", "t28", "t24"))
         save()
@@ -246,7 +315,7 @@ class AppState(private val ctx: Context) {
         accountType = ""; artistGenre = "Pop"; gender = "o"; about = ""; photo = ""; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
         name = "João"; premium = false; hadPremium = false; plan = "Mensal"; quality = "Normal"; unread = 3
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
-        followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear()
+        followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0
     }
 
     // Cria a conta e já entra. Devolve a mensagem de erro, ou null se deu certo.
@@ -330,7 +399,7 @@ class AppState(private val ctx: Context) {
 
     fun addSearch(q: String) {
         val t = q.trim()
-        if (t.length < 2) return
+        if (t.isEmpty()) return
         searches.remove(t)
         searches.add(0, t)
         while (searches.size > 8) searches.removeAt(searches.lastIndex)
@@ -357,6 +426,8 @@ class Player(private val app: AppState) {
     var repeat by mutableStateOf(0)
     var adLeft by mutableStateOf(0f)
     private var changes = 0
+    private var listened = 0f
+    private var listenedId = ""
     private val engine = AudioEngine()
 
     val current: Track? get() = queue.getOrNull(index)?.let { Catalog.track(it) }
@@ -380,7 +451,7 @@ class Player(private val app: AppState) {
         pos = 0f
         val t = current ?: return
         engine.load(t.seed, 0f, t.file)
-        if (!t.live) app.addRecent(t.id)
+        if (!t.live) { app.lastTrack = t.id; app.lastPos = 0; app.addRecent(t.id) }
         changes++
         if (!app.premium && !t.live && changes % 4 == 0) {
             adLeft = 5f
@@ -416,6 +487,7 @@ class Player(private val app: AppState) {
         if (current == null) return
         playing = !playing
         engine.setPlaying(playing && adLeft <= 0f)
+        if (!playing) app.save()
     }
 
     fun next(auto: Boolean = false) {
@@ -495,6 +567,12 @@ class Player(private val app: AppState) {
         if (!playing) return
         pos = engine.positionSec()
         val t = current ?: return
+        if (!t.live) {
+            if (listenedId != t.id) { listenedId = t.id; listened = 0f }
+            listened += dt
+            if (listened >= 30f) app.addPlay(t.id)
+            app.lastPos = pos.toInt()
+        }
         val end = engine.fileDurationSec().let { if (it > 1f) it - 0.4f else t.dur.toFloat() }
         if (!t.live && pos >= end) next(true)
     }

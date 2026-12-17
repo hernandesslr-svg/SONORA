@@ -67,22 +67,33 @@ fun ListScreen(c: Ctx, kind: String) {
     val title = when (kind) {
         "made" -> "Feito para você"; "mixes" -> "Mixes para você"; "playlists" -> "Playlists"; "albums" -> "Álbuns"
         "radios" -> "Ao Vivo"; "new" -> "Lançamentos"; "top" -> "Mais Ouvidas"; "foryou" -> "Para Você"
-        "recent" -> "Ouça novamente"; else -> "Gêneros Musicais"
+        "recent" -> "Ouça novamente"; "featured" -> "Playlists em destaque"; "artists" -> "Artistas populares"
+        "news" -> "Novidades de quem você segue"; else -> "Categorias"
     }
     Page {
         DetailBar(c, title)
         when (kind) {
-            "made", "mixes", "playlists" -> {
-                val pls = when (kind) { "made" -> Catalog.made; "mixes" -> Catalog.mixes; else -> Catalog.allPlaylists }
+            "made", "mixes", "playlists", "featured" -> {
+                val pls = when (kind) { "made" -> Catalog.made; "mixes" -> Catalog.mixes; "featured" -> Catalog.featured; else -> Catalog.allPlaylists }
                 TileGrid(pls.map { listOf(it.art, it.title, "${it.trackIds.size} músicas") }) { c.openPlaylist(pls[it].id) }
             }
             "albums" -> {
-                val al = Catalog.albums
+                val al = Catalog.allAlbums
                 TileGrid(al.map { listOf(it.art, it.title, Catalog.artist(it.artistId)?.name ?: "") }) { c.openAlbum(al[it].id) }
             }
             "new" -> {
-                val al = Catalog.albums.sortedByDescending { it.year }
+                val al = Catalog.allAlbums.sortedByDescending { it.year }
                 TileGrid(al.map { listOf(it.art, it.title, "${it.year} · " + (Catalog.artist(it.artistId)?.name ?: "")) }) { c.openAlbum(al[it].id) }
+            }
+            "artists" -> {
+                val ar = Catalog.allArtists.sortedByDescending { Catalog.fansValue(it.fans) }
+                TileGrid(ar.map { listOf(it.art + 1, it.name, it.fans + " ouvintes") }) { c.openArtist(ar[it].id) }
+            }
+            "news" -> {
+                val follows = c.app.followed.toSet()
+                val ids = Catalog.allTracks.filter { !it.live && it.artistId in follows }.map { it.id }
+                if (ids.isEmpty()) T("Siga artistas para ver as novidades deles aqui.", 16f, false, S.MU, Modifier.padding(24.dp), center = true)
+                ids.forEachIndexed { i, id -> TrackRow(c, id, ids, i) }
             }
             "radios" -> {
                 val ids = Catalog.radios.map { it.id }
@@ -107,7 +118,7 @@ fun ListScreen(c: Ctx, kind: String) {
                 }
             }
             "top" -> {
-                val ids = Catalog.allTracks.sortedByDescending { it.plays }.take(20).map { it.id }
+                val ids = Catalog.allTracks.filter { !it.live }.sortedByDescending { c.app.playsOf(it) }.take(30).map { it.id }
                 ids.forEachIndexed { i, id -> TrackRow(c, id, ids, i) }
             }
             "foryou" -> {
@@ -127,10 +138,11 @@ fun ListScreen(c: Ctx, kind: String) {
 
 // ───────────── Playlist / álbum / favoritas ─────────────
 @Composable
-private fun CollectionPage(c: Ctx, title: String, desc: String, art: Int, ids: List<String>, menuKind: String, menuId: String, removable: (String) -> Unit = {}, canRemove: Boolean = false, sub: String = "") {
+private fun CollectionPage(c: Ctx, title: String, desc: String, art: Int, ids: List<String>, menuKind: String, menuId: String, removable: (String) -> Unit = {}, canRemove: Boolean = false, sub: String = "", quick: Boolean = false, bar: @Composable () -> Unit = {}) {
     val total = ids.sumOf { Catalog.track(it)?.dur ?: 0 }
     Page(glow = true) {
         DetailBar(c, "") {
+            bar()
             if (menuKind.isNotEmpty()) IconBtn(Ico.More, onClick = { c.sheet(menuKind, menuId) })
         }
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -146,7 +158,7 @@ private fun CollectionPage(c: Ctx, title: String, desc: String, art: Int, ids: L
         }
         if (ids.isEmpty()) T("Nenhuma música ainda. Use o ⋮ de qualquer música e escolha “Adicionar à playlist”.", 16f, false, S.MU, Modifier.padding(24.dp), center = true)
         ids.forEachIndexed { i, id ->
-            TrackRow(c, id, ids, i, onRemove = if (canRemove) ({ removable(id) }) else null)
+            TrackRow(c, id, ids, i, onRemove = if (canRemove) ({ removable(id) }) else null, quick = quick)
         }
     }
 }
@@ -173,7 +185,24 @@ fun AlbumScreen(c: Ctx, id: String) {
     val a = Catalog.album(id)
     if (a == null) { Page { DetailBar(c, "Álbum"); T("Álbum não encontrado.", 16f, false, S.MU, Modifier.padding(24.dp)) }; return }
     val artist = Catalog.artist(a.artistId)
-    CollectionPage(c, a.title, (artist?.name ?: "") + " · " + a.year, a.art, a.trackIds, "album", id, sub = "${a.trackIds.size} músicas · Álbum")
+    val plays = a.trackIds.sumOf { tid -> Catalog.track(tid)?.let { tt -> c.app.playsOf(tt) } ?: 0 }
+    CollectionPage(
+        c, a.title, "", a.art, a.trackIds, "album", id,
+        sub = (artist?.name ?: "") + " · Álbum · ${a.year} · ${a.trackIds.size} músicas · " + playsText(plays), quick = true,
+        bar = {
+            if (a.artistId == "me") {
+                val pill = RoundedCornerShape(16.dp)
+                Row(
+                    modifier = Modifier.padding(end = 4.dp).height(32.dp).clip(pill).border(1.dp, Color(0x59FFFFFF), pill).clickable { c.nav.open("albumedit", id) }.padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Ic(Ico.Edit, 15.dp, Color.White)
+                    Spacer(Modifier.width(6.dp))
+                    T("Editar", 14f, true, Color.White)
+                }
+            }
+        }
+    )
 }
 
 // ───────────── Artista ─────────────
@@ -208,8 +237,8 @@ fun ArtistScreen(c: Ctx, id: String) {
         ids.forEachIndexed { i, tid -> TrackRow(c, tid, ids, i) }
         Section("Álbuns")
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Catalog.albums.filter { it.artistId == id }.forEach { al ->
-                CoverCard(al.art, al.title, "${al.year} · Álbum", 150) { c.openAlbum(al.id) }
+            Catalog.allAlbums.filter { it.artistId == id }.forEach { al ->
+                CoverCard(al.art, al.title, "${al.year} · Álbum", 150, plays = playsText(al.trackIds.sumOf { tid -> Catalog.track(tid)?.let { tt -> c.app.playsOf(tt) } ?: 0 })) { c.openAlbum(al.id) }
             }
         }
         Section("Sobre")
@@ -251,10 +280,14 @@ fun GenreScreen(c: Ctx, genre: String) {
 fun SearchScreen(c: Ctx) {
     var query by remember { mutableStateOf("") }
     val q = query.trim()
-    val songs = if (q.length < 2) emptyList() else Catalog.allTracks.filter { t -> t.title.contains(q, true) || (Catalog.artist(t.artistId)?.name ?: "").contains(q, true) || t.genre.contains(q, true) }
-    val albums = if (q.length < 2) emptyList() else Catalog.albums.filter { a -> a.title.contains(q, true) || (Catalog.artist(a.artistId)?.name ?: "").contains(q, true) }
-    val artists = if (q.length < 2) emptyList() else Catalog.allArtists.filter { a -> a.name.contains(q, true) || a.genre.contains(q, true) }
-    val lists = if (q.length < 2) emptyList() else Catalog.allPlaylists.filter { it.title.contains(q, true) }
+    // Já mostra opções desde a primeira letra: com 1 letra, só o que começa com ela.
+    fun hit(s: String): Boolean = if (q.length == 1) s.startsWith(q, true) else s.contains(q, true)
+    fun firstScore(s: String): Int = if (s.startsWith(q, true)) 1 else 0
+    val songs = if (q.isEmpty()) emptyList() else Catalog.allTracks.filter { t -> !t.live && (hit(t.title) || hit(Catalog.artist(t.artistId)?.name ?: "") || (q.length > 1 && t.genre.contains(q, true))) }
+        .sortedByDescending { t -> firstScore(t.title) * 2 + firstScore(Catalog.artist(t.artistId)?.name ?: "") }
+    val albums = if (q.isEmpty()) emptyList() else Catalog.allAlbums.filter { a -> hit(a.title) || hit(Catalog.artist(a.artistId)?.name ?: "") }
+    val artists = if (q.isEmpty()) emptyList() else Catalog.allArtists.filter { a -> hit(a.name) || (q.length > 1 && a.genre.contains(q, true)) }
+    val lists = if (q.isEmpty()) emptyList() else Catalog.allPlaylists.filter { hit(it.title) }
     Page {
         TopBar { TopActions(c) }
         BigTitle("Buscar")
@@ -282,7 +315,7 @@ fun SearchScreen(c: Ctx) {
             }
             if (query.isNotEmpty()) Box(modifier = Modifier.size(32.dp).clip(CircleShape).clickable { query = "" }, contentAlignment = Alignment.Center) { Ic(Ico.Close, 22.dp, S.TX) }
         }
-        if (q.length < 2) {
+        if (q.isEmpty()) {
             if (c.app.searches.isNotEmpty()) {
                 Row(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     T("Buscas recentes", 20f, true, S.TX, Modifier.weight(1f))
@@ -306,7 +339,7 @@ fun SearchScreen(c: Ctx) {
             }
             ExploreSections(c)
             Section("Em alta")
-            val hot = Catalog.allTracks.sortedByDescending { it.plays }.take(5).map { it.id }
+            val hot = Catalog.allTracks.sortedByDescending { c.app.playsOf(it) }.take(5).map { it.id }
             hot.forEachIndexed { i, id -> TrackRow(c, id, hot, i) }
         } else {
             T("Resultados da busca", 22f, true, S.TX, Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp))
@@ -316,12 +349,12 @@ fun SearchScreen(c: Ctx) {
             if (songs.isNotEmpty()) {
                 SearchHead(Ico.Note, "Músicas")
                 val ids = songs.map { it.id }
-                ids.take(6).forEach { id -> TrackRow(c, id, ids) }
+                ids.take(8).forEach { id -> TrackRow(c, id, ids, quick = true) }
             }
             if (albums.isNotEmpty()) {
                 SearchHead(Ico.Disc, "Álbuns")
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    albums.forEach { a -> CoverCard(a.art, a.title, Catalog.artist(a.artistId)?.name ?: "", 130) { c.app.addSearch(q); c.openAlbum(a.id) } }
+                    albums.forEach { a -> CoverCard(a.art, a.title, Catalog.artist(a.artistId)?.name ?: "", 130, plays = playsText(a.trackIds.sumOf { tid -> Catalog.track(tid)?.let { tt -> c.app.playsOf(tt) } ?: 0 })) { c.app.addSearch(q); c.openAlbum(a.id) } }
                 }
             }
             if (artists.isNotEmpty()) {

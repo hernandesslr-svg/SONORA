@@ -146,7 +146,7 @@ fun BellBtn(c: Ctx) {
 
 // Linha de música: toque toca (com a lista como fila); ⋮ abre o menu da música.
 @Composable
-fun TrackRow(c: Ctx, id: String, queue: List<String>, index: Int? = null, onRemove: (() -> Unit)? = null) {
+fun TrackRow(c: Ctx, id: String, queue: List<String>, index: Int? = null, onRemove: (() -> Unit)? = null, quick: Boolean = false) {
     val t = Catalog.track(id) ?: return
     val cur = c.player.current?.id == id
     val artist = Catalog.artist(t.artistId)?.name ?: ""
@@ -172,14 +172,27 @@ fun TrackRow(c: Ctx, id: String, queue: List<String>, index: Int? = null, onRemo
                     Ic(Ico.ArrowDown, 14.dp, S.PINK)
                     Spacer(Modifier.width(4.dp))
                 }
-                T(if (t.live) "$artist · Ao vivo" else "$artist · ${mmss(t.dur)}", 14f, false, S.MU, maxLines = 1)
+                T(if (t.live) "$artist · Ao vivo" else "$artist · ${mmss(t.dur)} · ${playsText(c.app.playsOf(t))}", 14f, false, S.MU, maxLines = 1)
             }
         }
         if (onRemove != null) Box(
             modifier = Modifier.size(44.dp).clip(CircleShape).clickable { onRemove() },
             contentAlignment = Alignment.Center
         ) { Ic(Ico.Close, 22.dp, S.MU) }
-        Box(
+        if (quick && !t.live) {
+            val fav = c.app.isLiked(id)
+            Box(
+                modifier = Modifier.size(width = 40.dp, height = 44.dp).clip(CircleShape).clickable {
+                    c.app.toggle(c.app.liked, id)
+                    c.toast(if (fav) "Removida das favoritas" else "Adicionada às favoritas")
+                },
+                contentAlignment = Alignment.Center
+            ) { Ic(if (fav) Ico.HeartF else Ico.Heart, 22.dp, if (fav) S.RED else S.TX) }
+            Box(
+                modifier = Modifier.size(width = 40.dp, height = 44.dp).clip(CircleShape).clickable { c.sheet("addto", id) },
+                contentAlignment = Alignment.Center
+            ) { Ic(Ico.PlaylistAdd, 22.dp, S.TX) }
+        } else Box(
             modifier = Modifier.size(44.dp).clip(CircleShape).clickable { c.sheet("track", id) },
             contentAlignment = Alignment.Center
         ) { Ic(Ico.More, 24.dp, S.TX) }
@@ -188,7 +201,7 @@ fun TrackRow(c: Ctx, id: String, queue: List<String>, index: Int? = null, onRemo
 
 // Capa quadrada com título e subtítulo embaixo (álbuns, playlists...).
 @Composable
-fun CoverCard(art: Int, title: String, sub: String, width: Int = 150, circle: Boolean = false, nowPlaying: Boolean? = null, onClick: () -> Unit) {
+fun CoverCard(art: Int, title: String, sub: String, width: Int = 150, circle: Boolean = false, nowPlaying: Boolean? = null, plays: String? = null, onClick: () -> Unit) {
     Column(modifier = Modifier.width(width.dp).clip(RoundedCornerShape(14.dp)).clickable { onClick() }) {
         Art(art, Modifier.fillMaxWidth().aspectRatio(1f), if (circle) CircleShape else RoundedCornerShape(14.dp)) {
             if (nowPlaying != null) Box(modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) { NowBars(nowPlaying, 18.dp, Color.White) }
@@ -196,6 +209,7 @@ fun CoverCard(art: Int, title: String, sub: String, width: Int = 150, circle: Bo
         }
         T(title, 16f, true, S.TX, Modifier.padding(top = 6.dp), maxLines = 1, center = circle)
         T(sub, 14f, false, S.MU, maxLines = 1, center = circle)
+        if (plays != null) PlaysLine(plays)
     }
 }
 

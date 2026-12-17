@@ -66,6 +66,7 @@ fun SheetHost(c: Ctx) {
         "rename" -> RenameModal(c, s.arg)
         "name" -> EditProfileSheet(c)
         "deltrack" -> DeleteTrackModal(c, s.arg)
+        "delalbum" -> DeleteAlbumModal(c, s.arg)
         "logout" -> LogoutModal(c)
         "confirmdel" -> ConfirmDeleteModal(c, s.arg)
         "post" -> PostMenu(c, s.arg)
@@ -121,7 +122,10 @@ private fun TrackSheet(c: Ctx, id: String) {
         SheetRow(Ico.Share, "Compartilhar") { c.close(); c.share("Ouça “${t.title}” de ${artist?.name ?: ""} no SONORA!") }
         if (t.artistId == "me") {
             Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(S.LN))
-            SheetRow(Ico.Trash, "Apagar música", S.RED) { c.sheet("deltrack", id) }
+            // Discreto de propósito: pequeno, sem ícone e depois ainda pede confirmação.
+            Box(modifier = Modifier.fillMaxWidth().clickable { c.sheet("deltrack", id) }.padding(start = 48.dp, top = 12.dp, bottom = 12.dp)) {
+                T("Apagar música", 14f, false, Color(0xFFC9525F))
+            }
         }
     }
 }

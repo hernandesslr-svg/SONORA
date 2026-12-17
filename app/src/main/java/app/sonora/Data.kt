@@ -9,9 +9,9 @@ data class Artist(val id: String, val name: String, val genre: String, val art: 
 data class Track(
     val id: String, val title: String, val artistId: String, val albumId: String, val art: Int,
     val dur: Int, val genre: String, val seed: Int, val live: Boolean = false, val plays: Int = 0,
-    val explicit: Boolean = false, val file: String = "", val cover: String = ""
+    val explicit: Boolean = false, val file: String = "", val cover: String = "", val moods: List<String> = emptyList()
 )
-data class Album(val id: String, val title: String, val artistId: String, val art: Int, val year: Int, val trackIds: List<String>)
+data class Album(val id: String, val title: String, val artistId: String, val art: Int, val year: Int, val trackIds: List<String>, val cover: String = "", val genre: String = "")
 data class Playlist(val id: String, val title: String, val desc: String, val art: Int, val trackIds: List<String>)
 data class Post(
     val id: String, val artistId: String, val kind: String, val text: String, val ago: String,
@@ -20,6 +20,8 @@ data class Post(
 data class Note(val id: String, val text: String, val ago: String, val artistId: String?)
 
 fun mmss(sec: Int): String = "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
+
+fun playsText(n: Int): String = if (n == 1) "1 play" else countText(n) + " plays"
 
 fun countText(n: Int): String = when {
     n >= 1_000_000 -> String.format(java.util.Locale("pt", "BR"), "%.1f mi", n / 1_000_000f)
@@ -81,6 +83,8 @@ object Catalog {
     private val byId: Map<String, Track> = (tracks + radios).associateBy { it.id }
     private val artistById = artists.associateBy { it.id }
     private val albumById = albums.associateBy { it.id }
+    val extraAlbums = mutableStateListOf<Album>()
+    val allAlbums: List<Album> get() = albums + extraAlbums
 
     // Conteúdo do próprio usuário artista (músicas publicadas e o perfil dele).
     val extra = mutableStateListOf<Track>()
@@ -90,7 +94,28 @@ object Catalog {
 
     fun track(id: String): Track? = byId[id] ?: extra.firstOrNull { it.id == id }
     fun artist(id: String): Artist? = artistById[id] ?: (if (id == "me") me else null)
-    fun album(id: String): Album? = albumById[id]
+    fun album(id: String): Album? = albumById[id] ?: extraAlbums.firstOrNull { it.id == id }
+
+    // Momentos: a pessoa escolhe até 3 ao publicar. Músicas de exemplo usam o gênero.
+    val moods = listOf("Treinar", "Relaxar", "Festa", "Focar", "Dormir", "Dirigir")
+    fun moodDesc(m: String): String = when (m) {
+        "Treinar" -> "Músicas para não parar de se mexer"; "Relaxar" -> "Para desacelerar e respirar"
+        "Festa" -> "Para a pista não esvaziar"; "Focar" -> "Para se concentrar de verdade"
+        "Dormir" -> "Para descansar a cabeça"; else -> "Para a estrada ficar mais curta"
+    }
+    fun moodArt(m: String): Int = when (m) { "Treinar" -> 2; "Relaxar" -> 3; "Festa" -> 1; "Focar" -> 4; "Dormir" -> 6; else -> 5 }
+    fun moodsOf(t: Track): List<String> = if (t.moods.isNotEmpty()) t.moods else when (t.genre) {
+        "Pop" -> listOf("Festa", "Dirigir"); "Sertanejo" -> listOf("Dirigir", "Relaxar"); "Funk" -> listOf("Treinar", "Festa")
+        "Rock" -> listOf("Treinar", "Dirigir"); "Trap" -> listOf("Treinar", "Focar"); "Rap" -> listOf("Focar", "Treinar")
+        "Eletrônica" -> listOf("Festa", "Focar"); else -> listOf("Relaxar", "Dormir")
+    }
+    fun byMood(m: String): List<String> = allTracks.filter { !it.live && m in moodsOf(it) }.map { it.id }
+
+    // "2,4 mi" / "980 mil" -> número, só para ordenar.
+    fun fansValue(f: String): Float {
+        val n = f.replace(",", ".").filter { it.isDigit() || it == '.' }.toFloatOrNull() ?: 0f
+        return if (f.contains("mi")) n * 1_000_000f else if (f.contains("mil")) n * 1_000f else n
+    }
 
     private fun pick(vararg genres: String, take: Int = 10): List<String> =
         tracks.filter { it.genre in genres }.map { it.id }.take(take)

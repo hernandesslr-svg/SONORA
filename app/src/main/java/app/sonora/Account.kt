@@ -457,6 +457,13 @@ fun PublishScreen(c: Ctx) {
     var clipTitle by remember { mutableStateOf("") }
     var clipCaption by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var moods by remember { mutableStateOf(listOf<String>()) }
+    var albTitle by remember { mutableStateOf("") }
+    var albYear by remember { mutableStateOf(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR).toString()) }
+    var albGenre by remember { mutableStateOf(c.app.artistGenre) }
+    var albCover by remember { mutableStateOf("") }
+    val albIds = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    var choosing by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -487,6 +494,15 @@ fun PublishScreen(c: Ctx) {
         if (clipTitle.isBlank()) clipTitle = clipName.substringBeforeLast('.')
     }
 
+    if (choosing) {
+        TrackPickPage(c, albIds.toList(), onBack = { choosing = false }) { sel ->
+            val keep = albIds.filter { it in sel }
+            val add = sel.filter { it !in albIds }
+            albIds.clear(); albIds.addAll(keep + add)
+            choosing = false
+        }
+        return
+    }
     Page(glow = true) {
         DetailBar(c, "Publicar")
         if (!c.app.isArtist) {
@@ -495,9 +511,58 @@ fun PublishScreen(c: Ctx) {
         }
         ChipRow {
             PinkChip("Música", tab == "Música", Ico.Note) { tab = "Música" }
+            PinkChip("Álbum", tab == "Álbum", Ico.Disc) { tab = "Álbum" }
             PinkChip("Clipe no Mix", tab == "Mix", Ico.Wave) { tab = "Mix" }
         }
-        if (tab == "Música") {
+        if (tab == "Álbum") {
+            Label("Capa")
+            Row(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.size(84.dp).clickable { startImageFlow(c, "Capa", false, albTitle.trim(), c.app.name, 0) { p -> albCover = p } }) {
+                    Art(if (albCover.isNotEmpty()) CoverStore.artFor(albCover) else randomCover, Modifier.fillMaxSize(), RoundedCornerShape(14.dp))
+                    Box(
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).size(26.dp).clip(CircleShape).background(PinkBrush),
+                        contentAlignment = Alignment.Center
+                    ) { Ic(Ico.Edit, 14.dp, Color.White) }
+                }
+                Spacer(Modifier.width(14.dp))
+                PinkButton("Escolher da galeria", modifier = Modifier.weight(1f)) { startImageFlow(c, "Capa", false, albTitle.trim(), c.app.name, 0) { p -> albCover = p } }
+            }
+            Label("Título do álbum")
+            Box(modifier = Modifier.padding(horizontal = 16.dp)) { InputField(albTitle, { albTitle = it }, "Nome do álbum") }
+            Label("Ano")
+            Box(modifier = Modifier.padding(horizontal = 16.dp)) { InputField(albYear, { v -> albYear = v.filter { ch -> ch.isDigit() }.take(4) }, "2026") }
+            Label("Gênero")
+            ChipRow { Catalog.genres.forEach { g -> PinkChip(g, albGenre == g) { albGenre = g } } }
+            Label("Músicas do álbum (${albIds.size})")
+            albIds.toList().forEach { id ->
+                val t = Catalog.track(id)
+                if (t != null) Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Art(t.art, Modifier.size(44.dp), RoundedCornerShape(10.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        T(t.title, 16f, true, S.TX, maxLines = 1)
+                        T(mmss(t.dur), 13f, false, S.MU)
+                    }
+                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).clickable { albIds.remove(id) }, contentAlignment = Alignment.Center) { Ic(Ico.Close, 20.dp, S.TX) }
+                }
+            }
+            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                GhostButton("Adicionar músicas", Ico.Plus, Modifier.fillMaxWidth()) { choosing = true }
+            }
+            T("O álbum usa músicas que você já publicou.", 13f, false, S.MU, Modifier.padding(horizontal = 20.dp))
+            Box(modifier = Modifier.padding(16.dp)) {
+                PinkButton("Publicar álbum", modifier = Modifier.fillMaxWidth()) {
+                    if (albTitle.isBlank()) c.toast("Dê um título para o álbum.")
+                    else if (albIds.isEmpty()) c.toast("Escolha pelo menos uma música para o álbum.")
+                    else {
+                        val art = if (albCover.isNotEmpty()) CoverStore.artFor(albCover) else randomCover
+                        c.app.publishAlbum(albTitle, albYear.toIntOrNull() ?: 2026, albGenre, art, albCover, albIds.toList())
+                        c.toast("Álbum publicado!")
+                        c.nav.back()
+                    }
+                }
+            }
+        } else if (tab == "Música") {
             val boxShape = RoundedCornerShape(16.dp)
             Row(
                 modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(boxShape).border(1.5.dp, if (fileName.isEmpty()) Color(0xFF5A5565) else S.PINK, boxShape)
@@ -527,6 +592,16 @@ fun PublishScreen(c: Ctx) {
             Box(modifier = Modifier.padding(horizontal = 16.dp)) { InputField(title, { title = it }, "Nome da música") }
             Label("Gênero")
             ChipRow { Catalog.genres.forEach { g -> PinkChip(g, genre == g) { genre = g } } }
+            Label("Momentos (escolha até 3)")
+            ChipRow {
+                Catalog.moods.forEach { m ->
+                    PinkChip(m, m in moods) {
+                        if (m in moods) moods = moods - m
+                        else if (moods.size >= 3) c.toast("Escolha no máximo 3 momentos.")
+                        else moods = moods + m
+                    }
+                }
+            }
             SwitchRow("Conteúdo explícito", "", explicit) { explicit = it }
             Row(modifier = Modifier.fillMaxWidth().clickable { rights = !rights }.padding(horizontal = 10.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = rights, onCheckedChange = { rights = it }, colors = CheckboxDefaults.colors(checkedColor = S.PINK, uncheckedColor = Color(0xFF8A8596), checkmarkColor = Color.White))
@@ -547,7 +622,7 @@ fun PublishScreen(c: Ctx) {
                             c.toast("Não consegui ler esse arquivo de áudio.")
                         } else {
                             val art = if (coverPath.isNotEmpty()) CoverStore.artFor(coverPath) else randomCover
-                            val t = c.app.publishTrack(title.trim(), genre, explicit, art, if (fileDur > 0) fileDur else 180, path, coverPath)
+                            val t = c.app.publishTrack(title.trim(), genre, explicit, art, if (fileDur > 0) fileDur else 180, path, coverPath, moods)
                             c.toast("Música publicada!")
                             c.nav.back()
                         }
