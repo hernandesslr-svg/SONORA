@@ -571,7 +571,7 @@ fun PublishScreen(c: Ctx) {
                     T("Toque para escolher o vídeo na galeria", 13f, false, S.MU, center = true)
                 }
             } else {
-                ClipPlayer(cu0, clipStart, clipEnd, Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(16f / 9f))
+                ClipPlayer(cu0, clipStart, clipEnd, Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(CLIP_RATIO))
                 T(clipName, 15f, true, S.TX, Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp), maxLines = 1)
                 T(mmss(((clipEnd - clipStart) / 1000).toInt()) + " de " + mmss((clipTotal / 1000).toInt()) + " · máximo 5:30", 13f, false, S.MU, Modifier.padding(start = 20.dp))
                 Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -122,59 +122,14 @@ object ClipFocus {
     val active: String? get() = cand.minByOrNull { it.value }?.key
 }
 
-private class ClipInfo(val poster: androidx.compose.ui.graphics.ImageBitmap?, val ratio: Float, val x0: Float, val y0: Float, val x1: Float, val y1: Float)
-
-private fun clipInfo(ctx: android.content.Context, path: String): ClipInfo {
-    val full = ClipInfo(null, videoRatio(ctx, android.net.Uri.fromFile(java.io.File(path))), 0f, 0f, 1f, 1f)
-    return try {
-        val r = android.media.MediaMetadataRetriever()
-        r.setDataSource(path)
-        val dur = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-        var first: android.graphics.Bitmap? = null
-        var x0 = 1f; var y0 = 1f; var x1 = 0f; var y1 = 0f
-        for (k in listOf(0.0f, 0.2f, 0.4f, 0.6f, 0.8f)) {
-            val f = r.getFrameAtTime((dur * 1000L * k).toLong(), android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: continue
-            if (first == null) first = f
-            val w = 80
-            val h = (80f * f.height / f.width).toInt().coerceAtLeast(1)
-            val sm = android.graphics.Bitmap.createScaledBitmap(f, w, h, true)
-            val px = IntArray(w * h)
-            sm.getPixels(px, 0, w, 0, 0, w, h)
-            var rx0 = w; var rx1 = -1; var ry0 = h; var ry1 = -1
-            for (y in 0 until h) for (x in 0 until w) {
-                val p = px[y * w + x]
-                val l = maxOf((p shr 16) and 255, (p shr 8) and 255, p and 255)
-                if (l > 40) {
-                    if (x < rx0) rx0 = x
-                    if (x > rx1) rx1 = x
-                    if (y < ry0) ry0 = y
-                    if (y > ry1) ry1 = y
-                }
-            }
-            if (rx1 >= 0) {
-                x0 = minOf(x0, rx0 / w.toFloat()); x1 = maxOf(x1, (rx1 + 1) / w.toFloat())
-                y0 = minOf(y0, ry0 / h.toFloat()); y1 = maxOf(y1, (ry1 + 1) / h.toFloat())
-            }
-        }
-        r.release()
-        val fb = first ?: return full
-        val vr = fb.width.toFloat() / fb.height
-        if (x1 <= x0 || y1 <= y0 || (x1 - x0) * (y1 - y0) < 0.2f) { x0 = 0f; y0 = 0f; x1 = 1f; y1 = 1f }
-        if (x0 < 0.02f) x0 = 0f
-        if (y0 < 0.02f) y0 = 0f
-        if (x1 > 0.98f) x1 = 1f
-        if (y1 > 0.98f) y1 = 1f
-        ClipInfo(fb.asImageBitmap(), vr, x0, y0, x1, y1)
-    } catch (_: Exception) { full }
-}
-
 @Composable
 private fun ClipView(c: Ctx, path: String) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val uri = remember(path) { android.net.Uri.fromFile(java.io.File(path)) }
     val info by androidx.compose.runtime.produceState<ClipInfo?>(null, path) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { clipInfo(ctx, path) }
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { clipInfo(ctx, uri) }
     }
-    val ctl = remember(path) { VideoCtl(ctx, android.net.Uri.fromFile(java.io.File(path))).also { it.loop = true } }
+    val ctl = remember(path) { VideoCtl(ctx, uri).also { it.loop = true } }
     var userPaused by remember(path) { mutableStateOf(false) }
     var muted by remember(path) { mutableStateOf(true) }
     val active = ClipFocus.active == path
@@ -188,30 +143,9 @@ private fun ClipView(c: Ctx, path: String) {
         if (!muted && c.player.playing) c.player.toggle()
     }
     val inf = info
-    // Mesma proporção do YouTube (16:9) para todo clipe do Mix.
-    val ratio = 16f / 9f
-    androidx.compose.foundation.layout.BoxWithConstraints(
-        modifier = Modifier.padding(horizontal = 10.dp).fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(12.dp)).background(Color(0xFF17151C))
-            .androidx_onPositioned(path, screenH)
-    ) {
-        if (inf != null) {
-            val cr = (inf.x1 - inf.x0) * inf.ratio / (inf.y1 - inf.y0)
-            val cw = if (cr >= ratio) maxHeight * cr else maxWidth
-            val ch = if (cr >= ratio) maxHeight else maxWidth / cr
-            val iw = cw / (inf.x1 - inf.x0)
-            val ih = ch / (inf.y1 - inf.y0)
-            Box(
-                modifier = Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(iw, ih)
-                    .offset(-(iw * inf.x0) - (cw - maxWidth) / 2f, -(ih * inf.y0) - (ch - maxHeight) / 2f)
-            ) {
-                if (inf.poster != null) androidx.compose.foundation.Image(
-                    bitmap = inf.poster, contentDescription = null,
-                    contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
-                    modifier = Modifier.fillMaxSize()
-                )
-                if (active) VideoSurface(ctl, Modifier.fillMaxSize())
-            }
-        }
+    val frame = Modifier.padding(horizontal = 10.dp).fillMaxWidth().aspectRatio(CLIP_RATIO).clip(RoundedCornerShape(12.dp)).background(Color(0xFF17151C))
+        .androidx_onPositioned(path, screenH)
+    val overlay: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
         Box(
             modifier = Modifier.fillMaxSize().clickable {
                 if (active) userPaused = !userPaused else ClipFocus.cand[path] = -1f
@@ -223,6 +157,16 @@ private fun ClipView(c: Ctx, path: String) {
             contentAlignment = Alignment.Center
         ) { Ic(if (muted) Ico.Mute else Ico.Volume, 20.dp, Color.White) }
     }
+    if (inf != null) {
+        CropBox(inf, frame, overlay) {
+            if (inf.poster != null) androidx.compose.foundation.Image(
+                bitmap = inf.poster, contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
+                modifier = Modifier.fillMaxSize()
+            )
+            if (active) VideoSurface(ctl, Modifier.fillMaxSize())
+        }
+    } else Box(modifier = frame)
 }
 
 private fun Modifier.androidx_onPositioned(id: String, screenH: Float): Modifier = this.onGloballyPositioned { co ->

@@ -41,6 +41,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -457,6 +459,77 @@ private fun frameAt(ctx: Context, uri: Uri, ms: Long): ImageBitmap? {
     } catch (_: Exception) { null }
 }
 
+class ClipInfo(val poster: ImageBitmap?, val ratio: Float, val x0: Float, val y0: Float, val x1: Float, val y1: Float)
+
+fun clipInfo(ctx: android.content.Context, uri: Uri): ClipInfo {
+    val full = ClipInfo(null, videoRatio(ctx, uri), 0f, 0f, 1f, 1f)
+    return try {
+        val r = android.media.MediaMetadataRetriever()
+        r.setDataSource(ctx, uri)
+        val dur = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        var first: android.graphics.Bitmap? = null
+        var x0 = 1f; var y0 = 1f; var x1 = 0f; var y1 = 0f
+        for (k in listOf(0.0f, 0.2f, 0.4f, 0.6f, 0.8f)) {
+            val f = r.getFrameAtTime((dur * 1000L * k).toLong(), android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: continue
+            if (first == null) first = f
+            val w = 80
+            val h = (80f * f.height / f.width).toInt().coerceAtLeast(1)
+            val sm = android.graphics.Bitmap.createScaledBitmap(f, w, h, true)
+            val px = IntArray(w * h)
+            sm.getPixels(px, 0, w, 0, 0, w, h)
+            var rx0 = w; var rx1 = -1; var ry0 = h; var ry1 = -1
+            for (y in 0 until h) for (x in 0 until w) {
+                val p = px[y * w + x]
+                val l = maxOf((p shr 16) and 255, (p shr 8) and 255, p and 255)
+                if (l > 40) {
+                    if (x < rx0) rx0 = x
+                    if (x > rx1) rx1 = x
+                    if (y < ry0) ry0 = y
+                    if (y > ry1) ry1 = y
+                }
+            }
+            if (rx1 >= 0) {
+                x0 = minOf(x0, rx0 / w.toFloat()); x1 = maxOf(x1, (rx1 + 1) / w.toFloat())
+                y0 = minOf(y0, ry0 / h.toFloat()); y1 = maxOf(y1, (ry1 + 1) / h.toFloat())
+            }
+        }
+        r.release()
+        val fb = first ?: return full
+        val vr = fb.width.toFloat() / fb.height
+        if (x1 <= x0 || y1 <= y0 || (x1 - x0) * (y1 - y0) < 0.2f) { x0 = 0f; y0 = 0f; x1 = 1f; y1 = 1f }
+        if (x0 < 0.02f) x0 = 0f
+        if (y0 < 0.02f) y0 = 0f
+        if (x1 > 0.98f) x1 = 1f
+        if (y1 > 0.98f) y1 = 1f
+        ClipInfo(fb.asImageBitmap(), vr, x0, y0, x1, y1)
+    } catch (_: Exception) { full }
+}
+
+
+// Proporção padrão dos clipes, igual à do YouTube (16:9), no Mix e nas telas de edição.
+const val CLIP_RATIO = 16f / 9f
+
+// Mostra só a parte com imagem do vídeo (sem faixas pretas gravadas no arquivo), preenchendo o quadro sem esticar.
+@Composable
+fun CropBox(inf: ClipInfo, modifier: Modifier, overlay: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+    BoxWithConstraints(modifier = modifier) {
+        val ratio = maxWidth / maxHeight
+        val cr = (inf.x1 - inf.x0) * inf.ratio / (inf.y1 - inf.y0)
+        val cw = if (cr >= ratio) maxHeight * cr else maxWidth
+        val ch = if (cr >= ratio) maxHeight else maxWidth / cr
+        val iw = cw / (inf.x1 - inf.x0)
+        val ih = ch / (inf.y1 - inf.y0)
+        Box(
+            modifier = Modifier.androidx_wrap().size(iw, ih)
+                .offset(-(iw * inf.x0) - (cw - maxWidth) / 2f, -(ih * inf.y0) - (ch - maxHeight) / 2f),
+            content = content
+        )
+        overlay()
+    }
+}
+
+private fun Modifier.androidx_wrap(): Modifier = this.wrapContentSize(Alignment.TopStart, unbounded = true)
+
 // Controle de um vídeo desenhado numa TextureView (aceita corte, escala e cantos redondos).
 class VideoCtl(private val ctx: Context, private val uri: Uri) {
     private var mp: android.media.MediaPlayer? = null
@@ -551,17 +624,14 @@ fun videoRatio(ctx: Context, uri: Uri): Float {
     } catch (_: Exception) { 1.78f }
 }
 
-// Toca o trecho escolhido do vídeo. Toque no vídeo ou no botão para pausar e continuar.
+// Toca o trecho escolhido do vídeo, na proporção 16:9 do Mix. Toque no vídeo ou no botão para pausar e continuar.
 @Composable
 fun ClipPlayer(uri: Uri, startMs: Long, endMs: Long, modifier: Modifier = Modifier, thumb: ImageBitmap? = null, onPos: (Long) -> Unit = {}) {
     val ctx = LocalContext.current
     val ctl = remember(uri) { VideoCtl(ctx, uri).also { it.muted = false } }
     var started by remember(uri) { mutableStateOf(false) }
     var playing by remember(uri) { mutableStateOf(false) }
-    val ratio by produceState(1.78f, uri) { value = withContext(Dispatchers.IO) { videoRatio(ctx, uri) } }
-    val own by produceState<ImageBitmap?>(null, uri, startMs / 1000L) {
-        if (thumb == null) value = withContext(Dispatchers.IO) { frameAt(ctx, uri, startMs) }
-    }
+    val info by produceState<ClipInfo?>(null, uri) { value = withContext(Dispatchers.IO) { clipInfo(ctx, uri) } }
     val s = rememberUpdatedState(startMs)
     val e = rememberUpdatedState(endMs)
     val cb = rememberUpdatedState(onPos)
@@ -586,10 +656,13 @@ fun ClipPlayer(uri: Uri, startMs: Long, endMs: Long, modifier: Modifier = Modifi
             cb.value(startMs)
         } else if (!started) ctl.seek(startMs.toInt())
     }
-    Box(modifier = modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF17151C)), contentAlignment = Alignment.Center) {
-        val t = thumb ?: own
-        if (t != null && !playing) Image(bitmap = t, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-        if (started) VideoSurface(ctl, Modifier.aspectRatio(ratio))
+    val inf = info
+    val frame = modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF17151C))
+    if (inf == null) {
+        Box(modifier = frame)
+        return
+    }
+    val overlay: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
         Box(
             modifier = Modifier.fillMaxSize().clickable {
                 if (!started) {
@@ -605,6 +678,11 @@ fun ClipPlayer(uri: Uri, startMs: Long, endMs: Long, modifier: Modifier = Modifi
         )
         if (!playing) PlayBadge(56.dp, Modifier.align(Alignment.Center))
         else PlayBadge(40.dp, Modifier.align(Alignment.BottomStart).padding(10.dp), pause = true)
+    }
+    CropBox(inf, frame, overlay) {
+        val t = thumb ?: inf.poster
+        if (t != null) Image(bitmap = t, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
+        if (started) VideoSurface(ctl, Modifier.fillMaxSize())
     }
 }
 
@@ -636,7 +714,7 @@ fun ClipEditor(uri: Uri, onCancel: () -> Unit, onSave: (Long, Long, Long) -> Uni
         val idx0 = if (frames.isNotEmpty()) (a * frames.size).toInt().coerceIn(0, frames.size - 1) else -1
         ClipPlayer(
             uri, (a * total).toLong(), (b * total).toLong(),
-            Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp).fillMaxWidth().height(230.dp),
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp).fillMaxWidth().aspectRatio(CLIP_RATIO),
             thumb = if (idx0 >= 0) frames[idx0] else null,
             onPos = { pos = it }
         )
