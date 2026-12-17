@@ -184,7 +184,7 @@ private fun ClipView(c: Ctx, path: String) {
     val playing = active && !userPaused
     androidx.compose.runtime.LaunchedEffect(playing) { if (playing) ctl.play() else ctl.pause() }
     androidx.compose.runtime.LaunchedEffect(muted) {
-        ctl.setMuted(muted)
+        ctl.applyMuted(muted)
         if (!muted && c.player.playing) c.player.toggle()
     }
     val inf = info

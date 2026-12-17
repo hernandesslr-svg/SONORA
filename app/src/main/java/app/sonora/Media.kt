@@ -460,7 +460,7 @@ class VideoCtl(private val ctx: Context, private val uri: Uri) {
         if (prepared) try { mp?.seekTo(ms.toLong(), android.media.MediaPlayer.SEEK_CLOSEST) } catch (_: Exception) { }
     }
 
-    fun setMuted(b: Boolean) {
+    fun applyMuted(b: Boolean) {
         muted = b
         if (prepared) try { val v = if (b) 0f else 1f; mp?.setVolume(v, v) } catch (_: Exception) { }
     }
