@@ -136,7 +136,20 @@ private fun ClipView(c: Ctx, path: String) {
     val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * androidx.compose.ui.platform.LocalDensity.current.density
     androidx.compose.runtime.DisposableEffect(path) { onDispose { ClipFocus.cand.remove(path); ctl.release() } }
     androidx.compose.runtime.LaunchedEffect(active) { if (!active) userPaused = false }
-    val playing = active && !userPaused
+    // Saiu do app (home, outro app, tela apagada): o clipe para. Voltou: continua.
+    var inBg by remember(path) { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(path) {
+        var x: android.content.Context = ctx
+        while (x is android.content.ContextWrapper && x !is androidx.activity.ComponentActivity) x = x.baseContext
+        val lc = (x as? androidx.activity.ComponentActivity)?.lifecycle
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
+            if (ev == androidx.lifecycle.Lifecycle.Event.ON_STOP) { inBg = true; ctl.pause() }
+            else if (ev == androidx.lifecycle.Lifecycle.Event.ON_START) inBg = false
+        }
+        lc?.addObserver(obs)
+        onDispose { lc?.removeObserver(obs) }
+    }
+    val playing = active && !userPaused && !inBg
     androidx.compose.runtime.LaunchedEffect(playing) {
         if (playing) {
             // O clipe toca com som: pausa a música que estiver tocando.
