@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -86,19 +87,19 @@ private const val CLIP_MIN_MS = 5_000L
 
 // ---------- Fluxos (galeria -> editor), mostrados em tela cheia por cima de tudo ----------
 
-private class ImageFlow(val c: Ctx, val title: String, val circle: Boolean, val onDone: (String) -> Unit) {
+private class ImageFlow(val c: Ctx, val title: String, val circle: Boolean, val tt: String, val ts: String, val td: Int, val onDone: (String) -> Unit) {
     fun gallery() {
         c.host.full = { GalleryPicker(false, title, { c.host.full = null }, { u -> editor(u) }) }
     }
     fun editor(uri: Uri) {
         c.host.full = {
-            PhotoEditor(uri, circle, { c.host.full = null }, { gallery() }, { p -> c.host.full = null; onDone(p) })
+            PhotoEditor(uri, circle, tt, ts, td, { c.host.full = null }, { gallery() }, { p -> c.host.full = null; onDone(p) })
         }
     }
 }
 
-fun startImageFlow(c: Ctx, title: String, circle: Boolean, onDone: (String) -> Unit) {
-    ImageFlow(c, title, circle, onDone).gallery()
+fun startImageFlow(c: Ctx, title: String, circle: Boolean, trackTitle: String = "", trackSub: String = "", trackDur: Int = 0, onDone: (String) -> Unit) {
+    ImageFlow(c, title, circle, trackTitle, trackSub, trackDur, onDone).gallery()
 }
 
 private class ClipFlow(val c: Ctx, val onDone: (Uri, Long, Long, Long) -> Unit) {
@@ -260,7 +261,7 @@ private fun decodeUri(ctx: Context, uri: Uri, max: Int): Bitmap? {
 }
 
 @Composable
-fun PhotoEditor(uri: Uri, circle: Boolean, onCancel: () -> Unit, onChange: () -> Unit, onSave: (String) -> Unit) {
+fun PhotoEditor(uri: Uri, circle: Boolean, tt: String, ts: String, td: Int, onCancel: () -> Unit, onChange: () -> Unit, onSave: (String) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     BackHandler { onCancel() }
@@ -271,96 +272,145 @@ fun PhotoEditor(uri: Uri, circle: Boolean, onCancel: () -> Unit, onChange: () ->
     var saving by remember { mutableStateOf(false) }
     val dens = LocalDensity.current
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        val w = constraints.maxWidth.toFloat()
-        val h = constraints.maxHeight.toFloat()
-        val fW = if (circle) minOf(w, with(dens) { 320.dp.toPx() }) else w
-        val fH = if (circle) fW else h
+    fun doSave(b: Bitmap, base: Float, fW: Float, fH: Float) {
+        if (saving) return
+        saving = true
+        val z = zoom
+        val x = ox
+        val y = oy
+        scope.launch {
+            val path = withContext(Dispatchers.IO) {
+                try {
+                    val outW = if (circle) 800 else 1080
+                    val outH = if (circle) 800 else (1080f * fH / fW).toInt().coerceIn(1080, 2400)
+                    val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+                    val f = outW / fW
+                    val m = android.graphics.Matrix()
+                    m.postTranslate(-b.width / 2f, -b.height / 2f)
+                    m.postScale(base * z * f, base * z * f)
+                    m.postTranslate(outW / 2f + x * f, outH / 2f + y * f)
+                    android.graphics.Canvas(out).drawBitmap(b, m, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+                    val d = File(ctx.filesDir, if (circle) "photos" else "covers")
+                    d.mkdirs()
+                    val fl = File(d, System.currentTimeMillis().toString() + "_" + (0..9999).random() + ".jpg")
+                    fl.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                    fl.absolutePath
+                } catch (_: Exception) { "" }
+            }
+            saving = false
+            if (path.isNotEmpty()) onSave(path)
+        }
+    }
+
+    @Composable
+    fun Frame(b: Bitmap, fW: Float, fH: Float, base: Float, modifier: Modifier) {
+        val img = remember(b) { b.asImageBitmap() }
+        Canvas(
+            modifier = modifier.pointerInput(b, fW, fH) {
+                detectTransformGestures { _, pan, z, _ ->
+                    zoom = (zoom * z).coerceIn(1f, 5f)
+                    ox += pan.x
+                    oy += pan.y
+                    val mx = maxOf(0f, (b.width * base * zoom - fW) / 2f)
+                    val my = maxOf(0f, (b.height * base * zoom - fH) / 2f)
+                    ox = ox.coerceIn(-mx, mx)
+                    oy = oy.coerceIn(-my, my)
+                }
+            }
+        ) {
+            val dw = b.width * base * zoom
+            val dh = b.height * base * zoom
+            drawImage(
+                img,
+                dstOffset = IntOffset((size.width / 2f + ox - dw / 2f).toInt(), (size.height / 2f + oy - dh / 2f).toInt()),
+                dstSize = IntSize(dw.toInt(), dh.toInt()),
+                filterQuality = FilterQuality.Medium
+            )
+        }
+    }
+
+    if (circle) {
+        // Foto do perfil: moldura redonda, com Cancelar e Trocar foto embaixo.
+        val frame = 260.dp
+        val fpx = with(dens) { frame.toPx() }
         val b = bmp
-        if (b != null) {
-            val base = maxOf(fW / b.width, fH / b.height)
-            val img = remember(b) { b.asImageBitmap() }
-            fun clampAll() {
-                zoom = zoom.coerceIn(1f, 5f)
-                val mx = maxOf(0f, (b.width * base * zoom - fW) / 2f)
-                val my = maxOf(0f, (b.height * base * zoom - fH) / 2f)
-                ox = ox.coerceIn(-mx, mx)
-                oy = oy.coerceIn(-my, my)
-            }
-            Canvas(
-                modifier = Modifier.fillMaxSize().pointerInput(b, fW, fH) {
-                    detectTransformGestures { _, pan, z, _ ->
-                        zoom *= z
-                        ox += pan.x
-                        oy += pan.y
-                        clampAll()
-                    }
-                }
-            ) {
-                val dw = b.width * base * zoom
-                val dh = b.height * base * zoom
-                drawImage(
-                    img,
-                    dstOffset = IntOffset((w / 2f + ox - dw / 2f).toInt(), (h / 2f + oy - dh / 2f).toInt()),
-                    dstSize = IntSize(dw.toInt(), dh.toInt()),
-                    filterQuality = FilterQuality.Medium
-                )
-                if (circle) {
-                    val p = Path()
-                    p.fillType = PathFillType.EvenOdd
-                    p.addRect(Rect(0f, 0f, w, h))
-                    p.addOval(Rect(Offset(w / 2f, h / 2f), fW / 2f))
-                    drawPath(p, Color(0xCC000000))
-                    drawCircle(Color(0xCCFFFFFF), radius = fW / 2f, center = Offset(w / 2f, h / 2f), style = Stroke(2.dp.toPx()))
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp).height(52.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { onCancel() }.padding(horizontal = 14.dp, vertical = 10.dp)) { T("Cancelar", 16f, true, Color.White) }
-                Spacer(Modifier.weight(1f))
+        Column(modifier = Modifier.fillMaxSize().background(S.BG).statusBarsPadding()) {
+            Row(modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.size(44.dp).clip(CircleShape).clickable { onCancel() }, contentAlignment = Alignment.Center) { Ic(Ico.Back, 22.dp, S.TX) }
+                T("Foto do perfil", 18f, true, S.TX, Modifier.weight(1f).padding(start = 4.dp))
                 Box(
-                    modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable(enabled = !saving) {
-                        saving = true
-                        scope.launch {
-                            val path = withContext(Dispatchers.IO) {
-                                try {
-                                    val outW = if (circle) 800 else 1080
-                                    val outH = if (circle) 800 else (1080f * h / w).toInt().coerceIn(1080, 2400)
-                                    val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-                                    val f = outW / fW
-                                    val m = android.graphics.Matrix()
-                                    m.postTranslate(-b.width / 2f, -b.height / 2f)
-                                    m.postScale(base * zoom * f, base * zoom * f)
-                                    m.postTranslate(outW / 2f + ox * f, outH / 2f + oy * f)
-                                    android.graphics.Canvas(out).drawBitmap(b, m, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
-                                    val d = File(ctx.filesDir, if (circle) "photos" else "covers")
-                                    d.mkdirs()
-                                    val fl = File(d, System.currentTimeMillis().toString() + "_" + (0..9999).random() + ".jpg")
-                                    fl.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-                                    fl.absolutePath
-                                } catch (_: Exception) { "" }
-                            }
-                            saving = false
-                            if (path.isNotEmpty()) onSave(path)
-                        }
+                    modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable(enabled = b != null && !saving) {
+                        if (b != null) doSave(b, maxOf(fpx / b.width, fpx / b.height), fpx, fpx)
                     }.padding(horizontal = 14.dp, vertical = 10.dp)
                 ) { T(if (saving) "Salvando…" else "Salvar", 16f, true, Color(0xFFFF9A2E)) }
             }
-            Column(
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                if (circle) {
-                    T("Arraste para centralizar", 14f, false, Color(0xCCFFFFFF), Modifier.padding(bottom = 14.dp))
+            Box(modifier = Modifier.fillMaxWidth().padding(top = 34.dp), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.size(frame).clip(CircleShape).border(2.dp, Color.White, CircleShape).background(Color(0xFF17151C))) {
+                    if (b != null) Frame(b, fpx, fpx, maxOf(fpx / b.width, fpx / b.height), Modifier.fillMaxSize())
                 }
-                Box(
-                    modifier = Modifier.clip(RoundedCornerShape(22.dp)).background(Color(0x99000000)).clickable { onChange() }.padding(horizontal = 20.dp, vertical = 11.dp)
-                ) { T("Trocar foto", 15f, true, Color.White) }
             }
-        } else {
-            T("Abrindo…", 15f, false, S.MU, Modifier.align(Alignment.Center))
+            T("Arraste para centralizar", 13f, false, S.MU, Modifier.fillMaxWidth().padding(top = 16.dp), center = true)
+            Row(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 34.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GhostButton("Cancelar", modifier = Modifier.weight(1f)) { onCancel() }
+                GhostButton("Trocar foto", modifier = Modifier.weight(1f)) { onChange() }
+            }
+        }
+    } else {
+        // Capa da música: a foto ocupa a tela toda, na proporção do player, com o player por cima.
+        BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+            val w = constraints.maxWidth.toFloat()
+            val h = constraints.maxHeight.toFloat()
+            val b = bmp
+            if (b != null) {
+                val base = maxOf(w / b.width, h / b.height)
+                Frame(b, w, h, base, Modifier.fillMaxSize())
+                // Degradê e player de mentira, só para ver como a capa vai ficar.
+                Box(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(380.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x000A090E), Color(0xDB0A090E)))))
+                Column(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 22.dp, end = 22.dp, bottom = 34.dp)) {
+                    T(if (tt.isBlank()) "Sua música" else tt, 26f, true, Color.White, maxLines = 1)
+                    T(ts, 16f, false, Color(0xD9FFFFFF), maxLines = 1)
+                    Box(modifier = Modifier.padding(top = 16.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x47FFFFFF))) {
+                        Box(modifier = Modifier.fillMaxWidth(0.42f).height(3.dp).background(Color.White))
+                    }
+                    Row(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        val total = if (td > 0) td else 188
+                        T(mmss((total * 0.42f).toInt()), 12f, false, Color(0xD9FFFFFF))
+                        T(mmss(total), 12f, false, Color(0xD9FFFFFF))
+                    }
+                    Row(modifier = Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Ic(Ico.Heart, 28.dp, Color.White)
+                        Ic(Ico.Prev, 32.dp, Color.White)
+                        Box(modifier = Modifier.size(64.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { Ic(Ico.Pause, 32.dp, Color(0xFF111111)) }
+                        Ic(Ico.Next, 32.dp, Color.White)
+                        Ic(Ico.Shuffle, 28.dp, Color.White)
+                    }
+                }
+                // Faixa de cima com Cancelar e Salvar.
+                val topPad = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                Box(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(topPad + 52.dp).background(Color(0x8C000000)))
+                Row(
+                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().height(52.dp).padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { onCancel() }.padding(horizontal = 14.dp, vertical = 10.dp)) { T("Cancelar", 16f, true, Color.White) }
+                    Spacer(Modifier.weight(1f))
+                    Box(
+                        modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable(enabled = !saving) { doSave(b, base, w, h) }.padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) { T(if (saving) "Salvando…" else "Salvar", 16f, true, Color(0xFFFF9A2E)) }
+                }
+                Box(modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp)) {
+                    Box(modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x8C000000)).padding(horizontal = 14.dp, vertical = 8.dp)) {
+                        T("Arraste para centralizar. Dois dedos para zoom.", 13f, false, Color.White)
+                    }
+                }
+                Box(modifier = Modifier.align(Alignment.Center)) {
+                    Box(modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Color(0x8C000000)).clickable { onChange() }.padding(horizontal = 18.dp, vertical = 10.dp)) {
+                        T("Trocar foto", 14f, true, Color.White)
+                    }
+                }
+            } else {
+                T("Abrindo…", 15f, false, S.MU, Modifier.align(Alignment.Center))
+            }
         }
     }
 }

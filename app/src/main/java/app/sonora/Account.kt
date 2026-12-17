@@ -478,7 +478,7 @@ fun PublishScreen(c: Ctx) {
     var clipEnd by remember { mutableStateOf(0L) }
     var clipTotal by remember { mutableStateOf(0L) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    fun pickCover() { startImageFlow(c, "Capa", false) { p -> coverPath = p } }
+    fun pickCover() { startImageFlow(c, "Capa", false, title.trim(), c.app.name, fileDur) { p -> coverPath = p } }
     val clipDone: (android.net.Uri, Long, Long, Long) -> Unit = { u, s0, e0, t0 ->
         clipUri = u
         clipStart = s0; clipEnd = e0; clipTotal = t0
