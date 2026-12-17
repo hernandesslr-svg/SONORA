@@ -395,6 +395,91 @@ private fun videoFrames(ctx: Context, uri: Uri, total: Long, n: Int): List<Image
     return out
 }
 
+private fun frameAt(ctx: Context, uri: Uri, ms: Long): ImageBitmap? {
+    return try {
+        val r = MediaMetadataRetriever()
+        r.setDataSource(ctx, uri)
+        val f = r.getFrameAtTime(ms * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+        r.release()
+        f?.asImageBitmap()
+    } catch (_: Exception) { null }
+}
+
+// Toca o trecho escolhido do vídeo. Toque no vídeo ou no botão para pausar e continuar.
+@Composable
+fun ClipPlayer(uri: Uri, startMs: Long, endMs: Long, modifier: Modifier = Modifier, thumb: ImageBitmap? = null, onPos: (Long) -> Unit = {}) {
+    val ctx = LocalContext.current
+    var started by remember(uri) { mutableStateOf(false) }
+    var playing by remember(uri) { mutableStateOf(false) }
+    var vv by remember(uri) { mutableStateOf<android.widget.VideoView?>(null) }
+    val own by produceState<ImageBitmap?>(null, uri, startMs / 1000L) {
+        if (thumb == null) value = withContext(Dispatchers.IO) { frameAt(ctx, uri, startMs) }
+    }
+    val s = rememberUpdatedState(startMs)
+    val e = rememberUpdatedState(endMs)
+    val cb = rememberUpdatedState(onPos)
+    LaunchedEffect(playing, vv) {
+        while (playing && vv != null) {
+            delay(80)
+            val v = vv ?: break
+            val p = v.currentPosition.toLong()
+            cb.value(p)
+            if (p >= e.value) {
+                v.pause()
+                v.seekTo(s.value.toInt())
+                playing = false
+                cb.value(s.value)
+            }
+        }
+    }
+    LaunchedEffect(startMs) {
+        if (started && !playing) {
+            vv?.seekTo(startMs.toInt())
+            cb.value(startMs)
+        }
+    }
+    Box(modifier = modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF17151C))) {
+        if (!started) {
+            val t = thumb ?: own
+            if (t != null) Image(bitmap = t, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        } else {
+            AndroidView(
+                factory = { x ->
+                    android.widget.VideoView(x).apply {
+                        setVideoURI(uri)
+                        setOnPreparedListener { seekTo(s.value.toInt()); start() }
+                        setOnCompletionListener { playing = false }
+                        setOnErrorListener { _, _, _ -> playing = false; true }
+                        vv = this
+                    }
+                },
+                onRelease = { it.stopPlayback() },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Box(
+            modifier = Modifier.fillMaxSize().clickable {
+                if (!started) {
+                    started = true
+                    playing = true
+                } else {
+                    val v = vv
+                    if (playing) {
+                        v?.pause()
+                        playing = false
+                    } else {
+                        if (v != null && v.currentPosition >= e.value - 100) v.seekTo(s.value.toInt())
+                        v?.start()
+                        playing = true
+                    }
+                }
+            }
+        )
+        if (!playing) PlayBadge(56.dp, Modifier.align(Alignment.Center))
+        else PlayBadge(40.dp, Modifier.align(Alignment.BottomStart).padding(10.dp), pause = true)
+    }
+}
+
 @Composable
 fun ClipEditor(uri: Uri, onCancel: () -> Unit, onSave: (Long, Long, Long) -> Unit) {
     val ctx = LocalContext.current
@@ -408,16 +493,7 @@ fun ClipEditor(uri: Uri, onCancel: () -> Unit, onSave: (Long, Long, Long) -> Uni
     var a by remember { mutableStateOf(0f) }
     var b by remember { mutableStateOf(-1f) }
     if (b < 0f && total > 0) b = maxF
-    var playing by remember { mutableStateOf(false) }
-    var vv by remember { mutableStateOf<android.widget.VideoView?>(null) }
-    val endMs = rememberUpdatedState((b * total).toLong())
-    LaunchedEffect(playing, vv) {
-        while (playing && vv != null) {
-            delay(150)
-            val v = vv
-            if (v == null || v.currentPosition >= endMs.value) { playing = false; v?.pause() }
-        }
-    }
+    var pos by remember { mutableStateOf(-1L) }
 
     Column(modifier = Modifier.fillMaxSize().background(S.BG).statusBarsPadding()) {
         Row(modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -429,31 +505,13 @@ fun ClipEditor(uri: Uri, onCancel: () -> Unit, onSave: (Long, Long, Long) -> Uni
                 }.padding(horizontal = 14.dp, vertical = 10.dp)
             ) { T("Salvar", 16f, true, Color(0xFFFF9A2E)) }
         }
-        Box(
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp).fillMaxWidth().height(230.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF17151C)),
-            contentAlignment = Alignment.Center
-        ) {
-            if (playing) {
-                AndroidView(
-                    factory = { x ->
-                        android.widget.VideoView(x).apply {
-                            setVideoURI(uri)
-                            setOnPreparedListener { seekTo((a * total).toInt()); start() }
-                            setOnCompletionListener { playing = false }
-                            setOnErrorListener { _, _, _ -> playing = false; true }
-                            vv = this
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                if (frames.isNotEmpty()) {
-                    val idx = (a * frames.size).toInt().coerceIn(0, frames.size - 1)
-                    Image(bitmap = frames[idx], contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-                }
-                Box(modifier = Modifier.fillMaxSize().clickable { playing = true }, contentAlignment = Alignment.Center) { PlayBadge(52.dp) }
-            }
-        }
+        val idx0 = if (frames.isNotEmpty()) (a * frames.size).toInt().coerceIn(0, frames.size - 1) else -1
+        ClipPlayer(
+            uri, (a * total).toLong(), (b * total).toLong(),
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp).fillMaxWidth().height(230.dp),
+            thumb = if (idx0 >= 0) frames[idx0] else null,
+            onPos = { pos = it }
+        )
         T("APARAR", 12f, true, S.MU, Modifier.padding(start = 18.dp, top = 20.dp, bottom = 8.dp))
         BoxWithConstraints(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(64.dp)) {
             val wpx = constraints.maxWidth.toFloat()
@@ -500,11 +558,16 @@ fun ClipEditor(uri: Uri, onCancel: () -> Unit, onSave: (Long, Long, Long) -> Uni
                 val xb = b * sw
                 drawRect(Color(0xAD000000), Offset(0f, 0f), Size(xa, sh))
                 drawRect(Color(0xAD000000), Offset(xb, 0f), Size(sw - xb, sh))
-                val orange = Color(0xFFFF9A2E)
+                val orange = Color.White
                 val hw = 12.dp.toPx()
                 drawRoundRect(orange, Offset(xa, -4.dp.toPx()), Size(maxOf(hw * 2, xb - xa), sh + 8.dp.toPx()), CornerRadius(10.dp.toPx()), style = Stroke(3.dp.toPx()))
                 drawRoundRect(orange, Offset(xa, -4.dp.toPx()), Size(hw, sh + 8.dp.toPx()), CornerRadius(10.dp.toPx()))
                 drawRoundRect(orange, Offset(maxOf(xb - hw, xa + hw), -4.dp.toPx()), Size(hw, sh + 8.dp.toPx()), CornerRadius(10.dp.toPx()))
+                if (pos >= 0 && total > 0) {
+                    val px = (pos.toFloat() / total * sw).coerceIn(xa, xb)
+                    drawLine(Color.Black, Offset(px, -8.dp.toPx()), Offset(px, sh + 8.dp.toPx()), strokeWidth = 5.dp.toPx())
+                    drawLine(Color.White, Offset(px, -8.dp.toPx()), Offset(px, sh + 8.dp.toPx()), strokeWidth = 3.dp.toPx())
+                }
             }
         }
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {

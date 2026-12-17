@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -557,20 +558,25 @@ fun PublishScreen(c: Ctx) {
         } else {
             Label("Vídeo do clipe")
             val dash = RoundedCornerShape(18.dp)
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(dash)
-                    .border(1.5.dp, if (clipUri == null) Color(0xFF5A5565) else S.PINK, dash)
-                    .clickable { if (clipUri == null) startClipFlow(c, clipDone) }.padding(vertical = 26.dp, horizontal = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Ic(if (clipUri == null) Ico.Live else Ico.Check, 34.dp, if (clipUri == null) S.TX else S.PINK)
-                Spacer(Modifier.height(8.dp))
-                T(if (clipUri == null) "Poste seu clipe no Mix" else clipName, 17f, true, S.TX, maxLines = 1, center = true)
-                T(if (clipUri == null) "Toque para escolher o vídeo na galeria" else mmss(((clipEnd - clipStart) / 1000).toInt()) + " de " + mmss((clipTotal / 1000).toInt()) + " · máximo 5:30", 13f, false, S.MU, center = true)
-            }
-            if (clipUri != null) {
+            val cu0 = clipUri
+            if (cu0 == null) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(dash)
+                        .border(1.5.dp, Color(0xFF5A5565), dash)
+                        .clickable { startClipFlow(c, clipDone) }.padding(vertical = 26.dp, horizontal = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Ic(Ico.Live, 34.dp, S.TX)
+                    Spacer(Modifier.height(8.dp))
+                    T("Poste seu clipe no Mix", 17f, true, S.TX, maxLines = 1, center = true)
+                    T("Toque para escolher o vídeo na galeria", 13f, false, S.MU, center = true)
+                }
+            } else {
+                ClipPlayer(cu0, clipStart, clipEnd, Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(16f / 9f))
+                T(clipName, 15f, true, S.TX, Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp), maxLines = 1)
+                T(mmss(((clipEnd - clipStart) / 1000).toInt()) + " de " + mmss((clipTotal / 1000).toInt()) + " · máximo 5:30", 13f, false, S.MU, Modifier.padding(start = 20.dp))
                 Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GhostButton("Editar vídeo", modifier = Modifier.weight(1f)) { clipUri?.let { startClipEdit(c, it, clipDone) } }
+                    GhostButton("Editar vídeo", modifier = Modifier.weight(1f)) { startClipEdit(c, cu0, clipDone) }
                     GhostButton("Trocar vídeo", modifier = Modifier.weight(1f)) { startClipFlow(c, clipDone) }
                 }
             }
