@@ -166,17 +166,21 @@ private fun ClipView(c: Ctx, path: String) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { clipInfo(path) }
     }
     val inf = info
-    val ratio = if (inf != null) {
-        ((inf.x1 - inf.x0) * inf.bmp.width / ((inf.y1 - inf.y0) * inf.bmp.height)).coerceIn(0.4f, 3f)
-    } else 1.78f
+    // Mesma proporção das outras mídias do Mix (1,75:1), para todo clipe.
+    val ratio = 1.75f
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = Modifier.padding(horizontal = 10.dp).fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(12.dp)).background(Color(0xFF17151C))
     ) {
         if (inf != null) {
-            val iw = maxWidth / (inf.x1 - inf.x0)
-            val ih = maxHeight / (inf.y1 - inf.y0)
+            val cr = (inf.x1 - inf.x0) * inf.bmp.width / ((inf.y1 - inf.y0) * inf.bmp.height)
+            // Parte com imagem do vídeo, preenchendo o quadro 1,75:1 sem esticar.
+            val cw = if (cr >= ratio) maxHeight * cr else maxWidth
+            val ch = if (cr >= ratio) maxHeight else maxWidth / cr
+            val iw = cw / (inf.x1 - inf.x0)
+            val ih = ch / (inf.y1 - inf.y0)
             Box(
-                modifier = Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(iw, ih).offset(-iw * inf.x0, -ih * inf.y0)
+                modifier = Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(iw, ih)
+                    .offset(-(iw * inf.x0) - (cw - maxWidth) / 2f, -(ih * inf.y0) - (ch - maxHeight) / 2f)
             ) {
                 if (playing) {
                     androidx.compose.ui.viewinterop.AndroidView(
