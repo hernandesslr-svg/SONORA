@@ -13,6 +13,9 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import android.graphics.drawable.Icon
+import android.media.MediaMetadata
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.os.Build
 import android.os.IBinder
 
@@ -26,7 +29,32 @@ class PlaybackService : Service() {
         const val A_NEXT = "app.sonora.NEXT"
     }
 
+    private var session: MediaSession? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
+
+    // Sessão de mídia: é ela que faz o Android (e o Samsung) desenharem o player completo,
+    // com a capa grande, a barra de progresso e os botões.
+    private fun ensureSession(): MediaSession {
+        session?.let { return it }
+        val s = MediaSession(this, "SONORA")
+        s.setCallback(object : MediaSession.Callback() {
+            override fun onPlay() { val p = player; if (p != null && !p.playing) p.toggle(); render() }
+            override fun onPause() { val p = player; if (p != null && p.playing) p.toggle(); render() }
+            override fun onSkipToNext() { player?.next(); render() }
+            override fun onSkipToPrevious() { player?.prev(); render() }
+            override fun onSeekTo(pos: Long) { player?.seek(pos / 1000f); render() }
+        })
+        s.isActive = true
+        session = s
+        return s
+    }
+
+    override fun onDestroy() {
+        session?.release()
+        session = null
+        super.onDestroy()
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val p = player
@@ -35,6 +63,12 @@ class PlaybackService : Service() {
             A_TOGGLE -> p?.toggle()
             A_NEXT -> p?.next()
         }
+        render(intent)
+        return START_NOT_STICKY
+    }
+
+    private fun render(intent: Intent? = null) {
+        val p = player
         val t = p?.current
         val title = t?.title ?: intent?.getStringExtra("title") ?: "SONORA"
         val artist = (t?.let { Catalog.artist(it.artistId)?.name }) ?: intent?.getStringExtra("artist") ?: ""
@@ -56,6 +90,29 @@ class PlaybackService : Service() {
         }
         val cols = ARTS[(((t?.art ?: 0) % ARTS.size) + ARTS.size) % ARTS.size]
         val bmp = cover(cols)
+        val sess = ensureSession()
+        sess.setMetadata(
+            MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, "SONORA")
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, if (t == null || t.live || t.dur <= 0) -1L else t.dur * 1000L)
+                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, bmp)
+                .putBitmap(MediaMetadata.METADATA_KEY_ART, bmp)
+                .build()
+        )
+        sess.setPlaybackState(
+            PlaybackState.Builder()
+                .setActions(
+                    PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
+                        PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO
+                )
+                .setState(
+                    if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
+                    ((p?.pos ?: 0f) * 1000f).toLong(), if (playing) 1f else 0f
+                )
+                .build()
+        )
         val mid = cols[1].toInt()
         // Cor cheia da capa, um pouco escurecida, no fundo da notificação.
         val bg = android.graphics.Color.rgb(
@@ -77,7 +134,7 @@ class PlaybackService : Service() {
             .addAction(act(1, A_PREV, R.drawable.ic_np_prev, "Anterior"))
             .addAction(act(2, A_TOGGLE, if (playing) R.drawable.ic_np_pause else R.drawable.ic_np_play, if (playing) "Pausar" else "Tocar"))
             .addAction(act(3, A_NEXT, R.drawable.ic_np_next, "Próxima"))
-            .setStyle(Notification.MediaStyle().setShowActionsInCompactView(0, 1, 2))
+            .setStyle(Notification.MediaStyle().setMediaSession(sess.sessionToken).setShowActionsInCompactView(0, 1, 2))
             .build()
         if (playing) {
             if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
@@ -87,11 +144,10 @@ class PlaybackService : Service() {
             if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_DETACH) else stopForeground(false)
             nm.notify(1, n)
         }
-        return START_NOT_STICKY
     }
 
     private fun cover(cols: List<Long>): Bitmap {
-        val size = 256
+        val size = 512
         val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paint.shader = LinearGradient(
