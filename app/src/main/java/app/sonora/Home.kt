@@ -55,7 +55,7 @@ private fun WaveBars(modifier: Modifier = Modifier, count: Int, maxH: Int, minH:
 fun HomeScreen(c: Ctx) {
     val pad = PaddingValues(horizontal = 16.dp)
     Page(glow = true) {
-        TopBar { TopActions(c, bell = false) }
+        TopBar { TopActions(c, plus = true, bell = false) }
         // Para cada momento
         Section("Para cada momento")
         Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

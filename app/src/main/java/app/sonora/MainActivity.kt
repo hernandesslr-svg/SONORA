@@ -132,7 +132,7 @@ fun SonoraApp(app: AppState, player: Player) {
                     if (top != null) {
                         when (top.kind) {
                             "profile" -> ProfileScreen(c)
-                            "publish" -> PublishScreen(c)
+                            "publish" -> PublishScreen(c, top.arg)
                             "playlist" -> PlaylistScreen(c, top.arg)
                             "album" -> AlbumScreen(c, top.arg)
                             "artist" -> ArtistScreen(c, top.arg)

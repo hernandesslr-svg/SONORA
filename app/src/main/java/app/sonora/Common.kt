@@ -126,7 +126,7 @@ fun AvatarBtn(c: Ctx) {
 @Composable
 fun PublishBtn(c: Ctx) {
     Box(
-        modifier = Modifier.padding(horizontal = 4.dp).size(36.dp).clip(CircleShape).background(PinkBrush).clickable { c.nav.open("publish") },
+        modifier = Modifier.padding(horizontal = 4.dp).size(36.dp).clip(CircleShape).background(PinkBrush).clickable { c.sheet("create") },
         contentAlignment = Alignment.Center
     ) { Ic(Ico.Plus, 22.dp, Color.White) }
 }

@@ -56,6 +56,7 @@ fun SheetHost(c: Ctx) {
     val s = c.host.sheet ?: return
     when (s.kind) {
         "track" -> TrackSheet(c, s.arg)
+        "create" -> CreateSheet(c)
         "addto" -> AddToSheet(c, s.arg)
         "newpl" -> NewPlaylistModal(c, s.arg)
         "plmenu" -> PlaylistMenu(c, s.arg)
@@ -457,5 +458,16 @@ private fun PostMenu(c: Ctx, postId: String) {
         }
         SheetRow(Ico.User, "Ver perfil do artista") { c.close(); c.openArtist(artist.id) }
         SheetRow(Ico.Share, "Compartilhar") { c.close(); c.share(artist.name + ": " + p.text) }
+    }
+}
+
+// Menu do "+": cada opção abre a tela de publicar já na aba certa.
+@Composable
+private fun CreateSheet(c: Ctx) {
+    BottomSheet(onDismiss = { c.close() }) {
+        T("Criar", 20f, true, S.TX, Modifier.padding(bottom = 8.dp))
+        SheetRow(Ico.Note, "Adicionar música") { c.close(); c.nav.open("publish", "Música") }
+        SheetRow(Ico.Wave, "Adicionar ao Mix (clipe)") { c.close(); c.nav.open("publish", "Mix") }
+        SheetRow(Ico.Disc, "Criar álbum") { c.close(); c.nav.open("publish", "Álbum") }
     }
 }

@@ -352,7 +352,7 @@ fun ProfileScreen(c: Ctx) {
         }
         if (a.isArtist) {
             Row(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PinkButton("Publicar", Ico.Plus, Modifier.weight(1f)) { c.nav.open("publish") }
+                PinkButton("Criar", Ico.Plus, Modifier.weight(1f)) { c.sheet("create") }
                 GhostButton("Editar perfil", modifier = Modifier.weight(1f)) { c.sheet("name") }
             }
         }
@@ -382,8 +382,11 @@ fun ProfileScreen(c: Ctx) {
             val ids = a.myTracks.map { it.id }
             ids.forEachIndexed { i, id -> TrackRow(c, id, ids, i) }
             Section("Seus álbuns")
+            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                GhostButton("Criar álbum", Ico.Plus, Modifier.fillMaxWidth()) { c.nav.open("publish", "Álbum") }
+            }
             if (a.myAlbums.isEmpty()) {
-                T("Seus álbuns aparecem aqui. Em Publicar, escolha a aba Álbum.", 15f, false, S.MU, Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
+                T("Seus álbuns aparecem aqui.", 15f, false, S.MU, Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
             } else {
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     a.myAlbums.toList().forEach { al ->
@@ -450,9 +453,9 @@ private fun nameOf(ctx: android.content.Context, uri: android.net.Uri): String {
 }
 
 @Composable
-fun PublishScreen(c: Ctx) {
+fun PublishScreen(c: Ctx, start: String = "Música") {
     val ctx = LocalContext.current
-    var tab by remember { mutableStateOf("Música") }
+    var tab by remember { mutableStateOf(if (start == "Mix" || start == "Álbum") start else "Música") }
     var title by remember { mutableStateOf("") }
     var genre by remember { mutableStateOf(c.app.artistGenre) }
     var explicit by remember { mutableStateOf(false) }
