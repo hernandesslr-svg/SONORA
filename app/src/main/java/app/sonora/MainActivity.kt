@@ -63,6 +63,11 @@ fun SonoraApp(app: AppState, player: Player) {
 
     // Deixa uma música pronta no mini player (sem tocar).
     LaunchedEffect(Unit) { player.preload(app.lastTrack.ifEmpty { app.recents.firstOrNull() ?: "t28" }) }
+    // Conta antiga (sem sessão no servidor): pede a senha uma vez para sincronizar.
+    LaunchedEffect(app.email, app.token) {
+        kotlinx.coroutines.delay(2000)
+        if (app.needsServerLogin() && host.sheet == null) c.sheet("syncpass")
+    }
     // Servidor: manda o que falta e busca o que os outros publicaram (a cada minuto).
     LaunchedEffect(app.email) {
         while (app.loggedIn) {

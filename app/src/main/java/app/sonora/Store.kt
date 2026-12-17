@@ -305,6 +305,20 @@ class AppState(private val ctx: Context) {
         }
     }
 
+    fun needsServerLogin(): Boolean {
+        if (!loggedIn || !Remote.enabled || token.isNotEmpty()) return false
+        val o = accounts().optJSONObject(email) ?: return false
+        return o.optString("salt") != "google" && o.optString("hash").isNotEmpty()
+    }
+
+    // Confere a senha local e, se estiver certa, entra no servidor com ela.
+    fun syncWithPass(pass: String): Boolean {
+        val o = accounts().optJSONObject(email) ?: return false
+        if (hash(pass, o.optString("salt")) != o.optString("hash")) return false
+        serverAuth(pass)
+        return true
+    }
+
     // Entra no servidor com o mesmo e-mail e senha (se a conta ainda não existe lá, ela é criada).
     fun serverAuth(pass: String) {
         if (!Remote.enabled || pass.isEmpty()) return

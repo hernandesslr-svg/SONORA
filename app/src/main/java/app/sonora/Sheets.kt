@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun InputField(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier) {
+fun InputField(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, password: Boolean = false) {
     Box(
         modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF241F2B)).padding(horizontal = 14.dp, vertical = 13.dp)
     ) {
@@ -42,6 +42,7 @@ fun InputField(value: String, onChange: (String) -> Unit, hint: String, modifier
             value = value,
             onValueChange = onChange,
             singleLine = true,
+            visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
             textStyle = TextStyle(color = S.TX, fontSize = 16.sp),
             cursorBrush = SolidColor(S.TX),
             modifier = Modifier.fillMaxWidth()
@@ -58,6 +59,7 @@ fun SheetHost(c: Ctx) {
         "track" -> TrackSheet(c, s.arg)
         "create" -> CreateSheet(c)
         "beartist" -> BeArtistModal(c)
+        "syncpass" -> SyncPassModal(c)
         "addto" -> AddToSheet(c, s.arg)
         "newpl" -> NewPlaylistModal(c, s.arg)
         "plmenu" -> PlaylistMenu(c, s.arg)
@@ -486,6 +488,27 @@ private fun BeArtistModal(c: Ctx) {
                 c.app.becomeArtist(c.app.artistGenre)
                 c.close()
                 c.toast("Agora você é artista! Use o + para criar.")
+            }
+        }
+    }
+}
+
+// Contas criadas antes do servidor precisam da senha uma vez para entrar nele.
+@Composable
+private fun SyncPassModal(c: Ctx) {
+    var pass by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    Modal(onDismiss = { c.close() }) {
+        T("Sincronizar sua conta", 22f, true, S.TX)
+        Spacer(Modifier.height(8.dp))
+        T("Digite sua senha uma vez para enviar suas músicas e clipes ao servidor. Assim eles aparecem nas outras contas.", 15f, false, S.MU)
+        Spacer(Modifier.height(14.dp))
+        InputField(pass, { pass = it }, "Sua senha", password = true)
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GhostButton("Agora não", modifier = Modifier.weight(1f)) { c.close() }
+            PinkButton("Sincronizar", modifier = Modifier.weight(1f)) {
+                if (c.app.syncWithPass(pass)) { c.close(); c.toast("Sincronizando… pode levar um tempo.") }
+                else c.toast("Senha incorreta.")
             }
         }
     }
