@@ -239,7 +239,7 @@ fun AuthScreen(c: Ctx) {
                 } else {
                     T(
                         "Esqueci minha senha", 14f, true, S.TX,
-                        Modifier.align(Alignment.End).clickable { c.toast("Sem servidor, o app de teste não recupera senha. Crie outra conta com outro e-mail.") }.padding(vertical = 12.dp)
+                        Modifier.align(Alignment.End).clickable { c.toast("Ainda não dá para recuperar a senha. Crie outra conta com outro e-mail.") }.padding(vertical = 12.dp)
                     )
                 }
                 if (error.isNotEmpty()) {
@@ -247,7 +247,6 @@ fun AuthScreen(c: Ctx) {
                 }
                 Spacer(Modifier.height(14.dp))
                 PinkButton(if (create) "Criar conta" else "Entrar", modifier = Modifier.fillMaxWidth()) { submit() }
-                T("App de teste: as contas ficam só neste aparelho, sem servidor.", 13f, false, S.MU, Modifier.padding(top = 16.dp).fillMaxWidth(), center = true)
             }
         }
     }
