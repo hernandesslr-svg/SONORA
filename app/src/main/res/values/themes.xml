@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.ZereiMaisUm" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/zm_background</item>
+    <style name="Theme.Sonora" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF101010</item>
     </style>
 </resources>

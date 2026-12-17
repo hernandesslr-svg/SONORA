@@ -1,0 +1,378 @@
+package app.qinbly.teste
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@Composable
+fun InputField(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF241F2B)).padding(horizontal = 14.dp, vertical = 13.dp)
+    ) {
+        if (value.isEmpty()) T(hint, 16f, false, S.MU)
+        BasicTextField(
+            value = value,
+            onValueChange = onChange,
+            singleLine = true,
+            textStyle = TextStyle(color = S.TX, fontSize = 16.sp),
+            cursorBrush = SolidColor(S.TX),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+private val SEED_COMMENTS = listOf("Amei! 😍", "Hit demais", "Já tá na minha playlist", "Que clipe lindo 🔥", "Volta logo pra minha cidade!")
+
+@Composable
+fun SheetHost(c: Ctx) {
+    val s = c.host.sheet ?: return
+    when (s.kind) {
+        "track" -> TrackSheet(c, s.arg)
+        "addto" -> AddToSheet(c, s.arg)
+        "newpl" -> NewPlaylistModal(c, s.arg)
+        "plmenu" -> PlaylistMenu(c, s.arg)
+        "album" -> AlbumMenu(c, s.arg)
+        "comments" -> CommentsSheet(c, s.arg)
+        "paywall" -> PaywallSheet(c, s.arg)
+        "subscribe" -> SubscribeModal(c, s.arg)
+        "rename" -> RenameModal(c, s.arg)
+        "name" -> NameModal(c)
+        "logout" -> LogoutModal(c)
+        "confirmdel" -> ConfirmDeleteModal(c, s.arg)
+        "post" -> PostMenu(c, s.arg)
+    }
+}
+
+@Composable
+private fun SheetHeader(art: Int, title: String, sub: String) {
+    Row(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Art(art, Modifier.size(56.dp), RoundedCornerShape(10.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            T(title, 18f, true, S.TX, maxLines = 1)
+            T(sub, 14f, false, S.MU, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun TrackSheet(c: Ctx, id: String) {
+    val t = Catalog.track(id) ?: return
+    val artist = Catalog.artist(t.artistId)
+    val liked = c.app.isLiked(id)
+    val downloaded = c.app.downloads.contains(id)
+    BottomSheet(onDismiss = { c.close() }) {
+        SheetHeader(t.art, t.title, artist?.name ?: "")
+        if (!t.live) {
+            SheetRow(if (liked) Ico.HeartF else Ico.Heart, if (liked) "Remover das curtidas" else "Curtir", if (liked) S.RED else S.TX) {
+                c.app.toggle(c.app.liked, id)
+                c.toast(if (liked) "Removida das curtidas" else "Adicionada às músicas curtidas")
+                c.close()
+            }
+            SheetRow(Ico.PlaylistAdd, "Adicionar à playlist") { c.sheet("addto", id) }
+        }
+        SheetRow(Ico.Play, "Tocar a seguir") { c.player.addNext(id); c.toast("Vai tocar a seguir"); c.close() }
+        SheetRow(Ico.Queue, "Adicionar à fila") { c.player.addToQueue(id); c.toast("Adicionada à fila"); c.close() }
+        if (!t.live) {
+            SheetRow(Ico.ArrowDown, if (downloaded) "Remover download" else "Baixar (Premium)") {
+                if (downloaded) {
+                    c.app.toggle(c.app.downloads, id)
+                    c.toast("Download removido")
+                    c.close()
+                } else if (c.isPremiumOr("Baixe suas músicas para ouvir offline.")) {
+                    c.app.toggle(c.app.downloads, id)
+                    c.toast("Baixada para ouvir offline")
+                    c.close()
+                }
+            }
+        }
+        if (artist != null) SheetRow(Ico.User, "Ir para o artista") { c.close(); c.openArtist(artist.id) }
+        if (t.albumId.isNotBlank()) SheetRow(Ico.Disc, "Ir para o álbum") { c.close(); c.openAlbum(t.albumId) }
+        SheetRow(Ico.Share, "Compartilhar") { c.close(); c.share("Ouça “${t.title}” de ${artist?.name ?: ""} no SONORA!") }
+    }
+}
+
+@Composable
+private fun AddToSheet(c: Ctx, trackId: String) {
+    BottomSheet(onDismiss = { c.close() }) {
+        T("Adicionar à playlist", 20f, true, S.TX, Modifier.padding(bottom = 8.dp))
+        SheetRow(Ico.Plus, "Nova playlist", S.PINK) { c.sheet("newpl", trackId) }
+        Column(modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+            c.app.playlists.forEach { p ->
+                val has = p.tracks.contains(trackId)
+                SheetRow(if (has) Ico.Check else Ico.Note, p.name + if (has) " (já está)" else "") {
+                    if (!has) {
+                        p.tracks.add(trackId)
+                        c.app.save()
+                        c.toast("Adicionada a “${p.name}”")
+                    }
+                    c.close()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NewPlaylistModal(c: Ctx, trackId: String) {
+    var name by remember { mutableStateOf("") }
+    Modal(onDismiss = { c.close() }) {
+        T("Nova playlist", 22f, true, S.TX)
+        Spacer(Modifier.height(14.dp))
+        InputField(name, { name = it }, "Nome da playlist")
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GhostButton("Cancelar", modifier = Modifier.weight(1f)) { c.close() }
+            PinkButton("Criar", modifier = Modifier.weight(1f)) {
+                val p = c.app.newPlaylist(name, trackId.ifBlank { null })
+                c.close()
+                c.toast("Playlist “${p.name}” criada")
+                if (trackId.isBlank()) c.nav.open("playlist", "u:" + p.id)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RenameModal(c: Ctx, id: String) {
+    val p = c.app.userPlaylist(id) ?: return
+    var name by remember { mutableStateOf(p.name) }
+    Modal(onDismiss = { c.close() }) {
+        T("Renomear playlist", 22f, true, S.TX)
+        Spacer(Modifier.height(14.dp))
+        InputField(name, { name = it }, "Nome da playlist")
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GhostButton("Cancelar", modifier = Modifier.weight(1f)) { c.close() }
+            PinkButton("Salvar", modifier = Modifier.weight(1f)) {
+                if (name.isNotBlank()) p.name = name.trim()
+                c.app.save()
+                c.close()
+            }
+        }
+    }
+}
+
+@Composable
+private fun NameModal(c: Ctx) {
+    var name by remember { mutableStateOf(c.app.name) }
+    Modal(onDismiss = { c.close() }) {
+        T("Seu nome", 22f, true, S.TX)
+        Spacer(Modifier.height(14.dp))
+        InputField(name, { name = it }, "Como devemos te chamar?")
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GhostButton("Cancelar", modifier = Modifier.weight(1f)) { c.close() }
+            PinkButton("Salvar", modifier = Modifier.weight(1f)) {
+                if (name.isNotBlank()) c.app.name = name.trim()
+                c.app.syncMe()
+                c.app.save()
+                c.close()
+            }
+        }
+    }
+}
+
+@Composable
+private fun LogoutModal(c: Ctx) {
+    Modal(onDismiss = { c.close() }) {
+        T("Sair da conta?", 22f, true, S.TX)
+        Spacer(Modifier.height(8.dp))
+        T("Suas playlists e curtidas continuam salvas neste aparelho. É só entrar de novo.", 15f, false, S.MU)
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GhostButton("Cancelar", modifier = Modifier.weight(1f)) { c.close() }
+            PinkButton("Sair", modifier = Modifier.weight(1f)) {
+                if (c.player.playing) c.player.toggle()
+                c.close()
+                c.nav.stack.clear()
+                c.nav.tab = Tab.Home
+                c.app.logout()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConfirmDeleteModal(c: Ctx, id: String) {
+    val p = c.app.userPlaylist(id) ?: return
+    Modal(onDismiss = { c.close() }) {
+        T("Excluir “${p.name}”?", 22f, true, S.TX)
+        Spacer(Modifier.height(8.dp))
+        T("A playlist e a ordem das músicas serão apagadas.", 15f, false, S.MU)
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GhostButton("Cancelar", modifier = Modifier.weight(1f)) { c.close() }
+            PinkButton("Excluir", modifier = Modifier.weight(1f)) {
+                c.app.playlists.remove(p)
+                c.app.save()
+                c.close()
+                // Fecha a tela da playlist, se estiver aberta.
+                if (c.nav.stack.isNotEmpty() && c.nav.stack.last().arg == "u:$id") c.nav.back()
+                c.toast("Playlist excluída")
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistMenu(c: Ctx, id: String) {
+    val mine = id.startsWith("u:")
+    val pid = id.removePrefix("u:")
+    BottomSheet(onDismiss = { c.close() }) {
+        if (mine) {
+            val p = c.app.userPlaylist(pid)
+            T(p?.name ?: "Playlist", 20f, true, S.TX, Modifier.padding(bottom = 8.dp))
+            SheetRow(Ico.Edit, "Renomear") { c.sheet("rename", pid) }
+            SheetRow(Ico.Trash, "Excluir playlist", S.RED) { c.sheet("confirmdel", pid) }
+        } else {
+            val saved = c.app.savedPlaylists.contains(id)
+            val pl = Catalog.playlist(id)
+            T(pl?.title ?: "Playlist", 20f, true, S.TX, Modifier.padding(bottom = 8.dp))
+            SheetRow(if (saved) Ico.Check else Ico.Plus, if (saved) "Remover da biblioteca" else "Salvar na biblioteca") {
+                c.app.toggle(c.app.savedPlaylists, id)
+                c.toast(if (saved) "Removida da biblioteca" else "Salva na biblioteca")
+                c.close()
+            }
+            SheetRow(Ico.Share, "Compartilhar") { c.close(); c.share("Ouça a playlist “${pl?.title ?: ""}” no SONORA!") }
+        }
+    }
+}
+
+@Composable
+private fun AlbumMenu(c: Ctx, id: String) {
+    val a = Catalog.album(id) ?: return
+    val saved = c.app.savedAlbums.contains(id)
+    BottomSheet(onDismiss = { c.close() }) {
+        SheetHeader(a.art, a.title, Catalog.artist(a.artistId)?.name ?: "")
+        SheetRow(if (saved) Ico.Check else Ico.Plus, if (saved) "Remover da biblioteca" else "Salvar na biblioteca") {
+            c.app.toggle(c.app.savedAlbums, id)
+            c.toast(if (saved) "Álbum removido" else "Álbum salvo")
+            c.close()
+        }
+        SheetRow(Ico.Play, "Tocar álbum") { c.close(); c.player.playList(a.trackIds) }
+        SheetRow(Ico.User, "Ir para o artista") { c.close(); c.openArtist(a.artistId) }
+        SheetRow(Ico.Share, "Compartilhar") { c.close(); c.share("Ouça o álbum “${a.title}” no SONORA!") }
+    }
+}
+
+@Composable
+private fun CommentsSheet(c: Ctx, postId: String) {
+    var text by remember { mutableStateOf("") }
+    val mine = c.app.comments[postId] ?: emptyList()
+    BottomSheet(onDismiss = { c.close() }) {
+        T("Comentários", 20f, true, S.TX, Modifier.padding(bottom = 10.dp))
+        Column(modifier = Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
+            (mine.reversed() + SEED_COMMENTS).forEachIndexed { i, msg ->
+                Row(modifier = Modifier.padding(vertical = 7.dp), verticalAlignment = Alignment.Top) {
+                    Avatar(i + 2, 38.dp, ring = false)
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        T(if (i < mine.size) c.app.name else "fã_" + (i + 1), 14f, true, S.TX)
+                        T(msg, 15f, false, Color(0xFFE6E0EE))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.weight(1f)) { InputField(text, { text = it }, "Escreva um comentário…") }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier.size(48.dp).clip(CircleShape).background(PinkBrush).clickable {
+                    if (text.isNotBlank()) {
+                        c.app.comments[postId] = (c.app.comments[postId] ?: emptyList()) + text.trim()
+                        c.app.save()
+                        text = ""
+                    }
+                },
+                contentAlignment = Alignment.Center
+            ) { Ic(Ico.Send, 24.dp, Color.White) }
+        }
+    }
+}
+
+@Composable
+private fun PaywallSheet(c: Ctx, reason: String) {
+    BottomSheet(onDismiss = { c.close() }) {
+        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(modifier = Modifier.size(64.dp).clip(CircleShape).background(Color(0x33FF2E93)), contentAlignment = Alignment.Center) {
+                Ic(Ico.Crown, 34.dp, S.PINK)
+            }
+            Spacer(Modifier.height(12.dp))
+            T("Recurso Premium", 22f, true, S.TX)
+            T(reason, 16f, false, S.MU, Modifier.padding(top = 4.dp, bottom = 16.dp), center = true)
+            PinkButton("Ver planos Premium", Ico.Crown, Modifier.fillMaxWidth()) { c.close(); c.nav.goTab(Tab.Premium) }
+            Spacer(Modifier.height(8.dp))
+            GhostButton("Agora não", modifier = Modifier.fillMaxWidth()) { c.close() }
+        }
+    }
+}
+
+@Composable
+private fun SubscribeModal(c: Ctx, plan: String) {
+    val price = if (plan == "Anual") "R$ 149,90 por ano" else "R$ 19,90 por mês"
+    Modal(onDismiss = { c.close() }) {
+        T("Assinar SONORA Premium", 22f, true, S.TX)
+        Spacer(Modifier.height(8.dp))
+        T("Plano $plan · $price", 17f, true, S.PINK)
+        T("Este é um app de teste: nenhum pagamento de verdade é feito.", 14f, false, S.MU, Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GhostButton("Cancelar", modifier = Modifier.weight(1f)) { c.close() }
+            PinkButton("Confirmar", modifier = Modifier.weight(1f)) {
+                c.app.premium = true
+                c.app.hadPremium = true
+                c.app.plan = plan
+                c.app.save()
+                c.close()
+                c.toast("Bem-vindo ao Premium! 👑")
+            }
+        }
+    }
+}
+
+@Composable
+private fun PostMenu(c: Ctx, postId: String) {
+    val p = Catalog.posts.firstOrNull { it.id == postId } ?: return
+    val artist = Catalog.artist(p.artistId) ?: return
+    val following = c.app.followed.contains(artist.id)
+    BottomSheet(onDismiss = { c.close() }) {
+        SheetHeader(artist.art, artist.name, p.kind + " · " + p.ago)
+        SheetRow(if (following) Ico.Check else Ico.Plus, if (following) "Deixar de seguir" else "Seguir ${artist.name}") {
+            c.app.toggle(c.app.followed, artist.id)
+            c.toast(if (following) "Você deixou de seguir ${artist.name}" else "Agora você segue ${artist.name}")
+            c.close()
+        }
+        SheetRow(Ico.User, "Ver perfil do artista") { c.close(); c.openArtist(artist.id) }
+        SheetRow(Ico.Share, "Compartilhar") { c.close(); c.share(artist.name + ": " + p.text) }
+    }
+}

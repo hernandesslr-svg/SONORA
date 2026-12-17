@@ -1,68 +1,73 @@
-name: Android CI
+name: SONORA APK
 
 on:
-  push:
-    branches: [ main ]
-    tags: [ 'v*' ]
-  pull_request:
   workflow_dispatch:
+  push:
+    branches: [main]
 
 permissions:
   contents: write
 
+concurrency:
+  group: sonora
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      # Na primeira vez, o projeto chega como ZereiMaisUm.zip: descompacta e salva no repositório.
-      - name: Descompactar projeto (se houver zip)
-        if: hashFiles('ZereiMaisUm.zip') != ''
-        run: |
-          unzip -q ZereiMaisUm.zip -d /tmp/zm
-          rsync -a --exclude .git --exclude .github /tmp/zm/ZereiMaisUm/ ./
-          git rm -q ZereiMaisUm.zip
-          git config user.name "github-actions[bot]"
-          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -m "Descompacta o projeto Zerei Mais Um"
-          git push
-
-      - name: Configurar Java 17
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
+          cache: gradle
 
-      - name: Configurar Gradle (com cache)
-        uses: gradle/actions/setup-gradle@v4
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
 
-      - name: Testes de regras de negócio
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Build APK
+        shell: bash
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest --stacktrace
+          ./gradlew assembleDebug --no-daemon --stacktrace -PversionCode="${{ github.run_number }}" -PversionName="sonora-${{ github.run_number }}"
 
-      - name: Compilar APK
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Rename APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          cp app/build/outputs/apk/debug/app-debug.apk out/SONORA.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs out/SONORA.apk | grep -i "SHA-1" || true
 
-      - name: Publicar APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ZereiMaisUm-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: SONORA-apk
+          path: out/SONORA.apk
+          retention-days: 30
 
-      - name: Publicar relatório de testes
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: relatorio-testes
-          path: app/build/reports/tests/
-          if-no-files-found: ignore
-
-      - name: Criar release com o APK (tags v*)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: app/build/outputs/apk/debug/app-debug.apk
+      # Link direto do APK, numa versão fixa "sonora-apk".
+      - name: Publish APK (direct link)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! gh release view sonora-apk >/dev/null 2>&1; then
+            gh release create sonora-apk --target "${GITHUB_SHA}" --title "SONORA (APK)" \
+              --notes "APK do SONORA. Atualiza por cima da versão instalada."
+          fi
+          gh release upload sonora-apk out/SONORA.apk --clobber

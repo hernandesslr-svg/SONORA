@@ -1,0 +1,521 @@
+package app.qinbly.teste
+
+import android.media.MediaMetadataRetriever
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val NeutralBrush: Brush = SolidColor(Color(0xFF26222D))
+
+fun handleOf(name: String): String = "@" + name.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { "sonora" }
+
+// ───────────── Entrar / Criar conta ─────────────
+@Composable
+private fun AuthField(
+    label: String, value: String, onChange: (String) -> Unit, hint: String,
+    kb: KeyboardType = KeyboardType.Text, cap: KeyboardCapitalization = KeyboardCapitalization.None,
+    ime: ImeAction = ImeAction.Next, password: Boolean = false, onDone: () -> Unit = {}
+) {
+    val focus = LocalFocusManager.current
+    var show by remember { mutableStateOf(false) }
+    T(label, 13f, true, S.MU, Modifier.padding(start = 4.dp, top = 12.dp, bottom = 6.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF241F2B)).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.weight(1f)) {
+            if (value.isEmpty()) T(hint, 16f, false, S.MU)
+            BasicTextField(
+                value = value, onValueChange = onChange, singleLine = true,
+                textStyle = TextStyle(color = S.TX, fontSize = 16.sp),
+                cursorBrush = SolidColor(S.TX),
+                visualTransformation = if (password && !show) PasswordVisualTransformation() else VisualTransformation.None,
+                keyboardOptions = KeyboardOptions(capitalization = cap, keyboardType = if (password) KeyboardType.Password else kb, imeAction = ime),
+                keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) }, onDone = { focus.clearFocus(); onDone() }),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (password) {
+            T(if (show) "Ocultar" else "Mostrar", 13f, true, S.MU, Modifier.clickable { show = !show }.padding(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun TypePill(title: String, sub: String, icon: ImageVector, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = modifier.clip(shape).background(S.CARD).border(if (selected) 2.dp else 1.dp, if (selected) S.PINK else S.LN, shape)
+            .clickable { onClick() }.padding(12.dp)
+    ) {
+        Ic(icon, 24.dp, if (selected) S.PINK else S.MU)
+        Spacer(Modifier.height(6.dp))
+        T(title, 16f, true, S.TX)
+        T(sub, 13f, false, S.MU)
+    }
+}
+
+@Composable
+fun AuthScreen(c: Ctx) {
+    var mode by remember { mutableStateOf("Entrar") }
+    var name by remember { mutableStateOf("") }
+    var mail by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf("user") }
+    var genre by remember { mutableStateOf("Pop") }
+    var error by remember { mutableStateOf("") }
+    val create = mode == "Criar conta"
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val gLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        try {
+            val acc = com.google.android.gms.auth.api.signin.GoogleSignIn.getSignedInAccountFromIntent(res.data)
+                .getResult(com.google.android.gms.common.api.ApiException::class.java)
+            val r = c.app.googleSignIn(acc.email ?: "", acc.displayName ?: "")
+            error = r ?: ""
+            if (r == null) c.toast("Bem-vindo(a)!")
+        } catch (e: com.google.android.gms.common.api.ApiException) {
+            when (e.statusCode) {
+                12501 -> { }
+                10 -> error = "O Google ainda não reconhece este app (código 10). Falta registrar o app no Google Cloud."
+                else -> error = "Não deu para entrar com o Google (código ${e.statusCode})."
+            }
+        }
+    }
+    fun googleLogin() {
+        try {
+            val opts = com.google.android.gms.auth.api.signin.GoogleSignInOptions.Builder(
+                com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN
+            ).requestEmail().requestProfile().build()
+            val client = com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(ctx, opts)
+            // Limpa a conta lembrada para sempre mostrar a lista de contas do aparelho.
+            client.signOut().addOnCompleteListener { gLauncher.launch(client.signInIntent) }
+        } catch (e: Exception) {
+            error = "Não deu para abrir o login do Google neste aparelho."
+        }
+    }
+
+    fun submit() {
+        val m = mail.trim()
+        if (create && name.isBlank()) { error = "Escreva o seu nome."; return }
+        if (!m.contains("@") || !m.substringAfter("@").contains(".")) { error = "Digite um e-mail válido."; return }
+        if (create) {
+            if (pass.length < 6) { error = "A senha precisa ter pelo menos 6 caracteres."; return }
+            val r = c.app.register(name, m, pass, type, genre)
+            error = r ?: ""
+            if (r == null) c.toast("Conta criada. Bem-vindo(a)!")
+        } else {
+            if (pass.isEmpty()) { error = "Digite a sua senha."; return }
+            val r = c.app.login(m, pass)
+            error = r ?: ""
+            if (r == null) c.toast("Que bom te ver de novo!")
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize().imePadding()) {
+        Page {
+            Column(modifier = Modifier.padding(horizontal = 24.dp).padding(top = 40.dp, bottom = 30.dp)) {
+                Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Logo()
+                    T(if (create) "Crie sua conta" else "Bem-vindo de volta", 26f, true, S.TX, Modifier.padding(top = 18.dp), center = true)
+                    T(if (create) "Leva menos de um minuto." else "Entre para ouvir suas músicas.", 15f, false, S.MU, Modifier.padding(top = 4.dp), center = true)
+                }
+                Spacer(Modifier.height(20.dp))
+                val seg = RoundedCornerShape(24.dp)
+                Row(modifier = Modifier.fillMaxWidth().clip(seg).background(S.CARD).border(1.dp, S.LN, seg).padding(4.dp)) {
+                    listOf("Entrar", "Criar conta").forEach { t ->
+                        val on = mode == t
+                        Box(
+                            modifier = Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(20.dp))
+                                .background(if (on) PinkBrush else SolidColor(Color.Transparent))
+                                .clickable { mode = t; error = "" },
+                            contentAlignment = Alignment.Center
+                        ) { T(t, 16f, true, if (on) Color.White else S.MU) }
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(Color.White)
+                        .clickable { error = ""; googleLogin() },
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(modifier = Modifier.size(24.dp).clip(CircleShape).border(1.5.dp, Color(0xFFDADCE0), CircleShape), contentAlignment = Alignment.Center) {
+                        T("G", 15f, true, Color(0xFF4285F4))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    T(if (create) "Cadastrar com Google" else "Continuar com Google", 16f, true, Color(0xFF1F1F1F))
+                }
+                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(modifier = Modifier.weight(1f).height(1.dp).background(S.LN))
+                    T("  ou com e-mail  ", 13f, false, S.MU)
+                    Box(modifier = Modifier.weight(1f).height(1.dp).background(S.LN))
+                }
+                if (create) {
+                    AuthField("Nome", name, { name = it; error = "" }, "Como você quer aparecer", cap = KeyboardCapitalization.Words)
+                }
+                AuthField("E-mail", mail, { mail = it; error = "" }, "voce@email.com", kb = KeyboardType.Email)
+                AuthField(
+                    "Senha", pass, { pass = it; error = "" }, if (create) "Mínimo 6 caracteres" else "Sua senha",
+                    password = true, ime = ImeAction.Done, onDone = { submit() }
+                )
+                if (create) {
+                    T("Tipo de perfil", 13f, true, S.MU, Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TypePill("Usuário", "Só ouço", Ico.Headphones, type == "user", Modifier.weight(1f)) { type = "user" }
+                        TypePill("Artista", "Publico músicas", Ico.Mic, type == "artist", Modifier.weight(1f)) { type = "artist" }
+                    }
+                    if (type == "artist") {
+                        T("Gênero principal", 13f, true, S.MU, Modifier.padding(start = 4.dp, top = 14.dp))
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Catalog.genres.forEach { g -> PinkChip(g, genre == g) { genre = g } }
+                        }
+                    }
+                } else {
+                    T(
+                        "Esqueci minha senha", 14f, true, S.TX,
+                        Modifier.align(Alignment.End).clickable { c.toast("Sem servidor, o app de teste não recupera senha. Crie outra conta com outro e-mail.") }.padding(vertical = 12.dp)
+                    )
+                }
+                if (error.isNotEmpty()) {
+                    T(error, 14f, true, S.RED, Modifier.padding(top = 6.dp, start = 4.dp))
+                }
+                Spacer(Modifier.height(14.dp))
+                PinkButton(if (create) "Criar conta" else "Entrar", modifier = Modifier.fillMaxWidth()) { submit() }
+                T("App de teste: as contas ficam só neste aparelho, sem servidor.", 13f, false, S.MU, Modifier.padding(top = 16.dp).fillMaxWidth(), center = true)
+            }
+        }
+    }
+}
+
+// ───────────── Perfil ─────────────
+@Composable
+private fun RowScope.Stat(n: String, label: String) {
+    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        T(n, 21f, true, S.TX)
+        T(label, 13f, false, S.MU)
+    }
+}
+
+@Composable
+private fun ProfileRow(icon: ImageVector, title: String, sub: String = "", onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(NeutralBrush), contentAlignment = Alignment.Center) { Ic(icon, 22.dp, S.TX) }
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            T(title, 17f, true, S.TX)
+            if (sub.isNotEmpty()) T(sub, 14f, false, S.MU)
+        }
+        Ic(Ico.ChevR, 20.dp, S.MU)
+    }
+}
+
+@Composable
+fun ProfileScreen(c: Ctx) {
+    val a = c.app
+    Page(glow = true) {
+        DetailBar(c, "Perfil") { IconBtn(Ico.Gear, onClick = { c.nav.open("settings") }) }
+        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Avatar(1, 104.dp)
+            Row(modifier = Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                T(a.name, 26f, true, S.TX, maxLines = 1)
+                if (a.isArtist) {
+                    Spacer(Modifier.width(8.dp))
+                    Verified(20.dp)
+                }
+                Box(modifier = Modifier.size(40.dp).clip(CircleShape).clickable { c.sheet("name") }, contentAlignment = Alignment.Center) { Ic(Ico.Edit, 20.dp, S.MU) }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                T(a.email, 14f, false, S.MU, maxLines = 1)
+                Spacer(Modifier.width(8.dp))
+                Box(modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (a.isArtist) PinkBrush else NeutralBrush).padding(horizontal = 10.dp, vertical = 2.dp)) {
+                    T(if (a.isArtist) "Artista" else "Usuário", 12f, true, Color.White)
+                }
+            }
+        }
+        val statShape = RoundedCornerShape(16.dp)
+        Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp).fillMaxWidth().clip(statShape).background(S.CARD).border(1.dp, S.LN, statShape).padding(vertical = 12.dp)) {
+            if (a.isArtist) {
+                Stat(a.myTracks.size.toString(), "Músicas")
+                Stat(a.myPosts.size.toString(), "Publicações")
+                Stat(a.playlists.size.toString(), "Playlists")
+            } else {
+                Stat(a.playlists.size.toString(), "Playlists")
+                Stat(a.liked.size.toString(), "Curtidas")
+                Stat(a.followed.size.toString(), "Seguindo")
+            }
+        }
+        if (a.isArtist) {
+            Row(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PinkButton("Publicar", Ico.Plus, Modifier.weight(1f)) { c.nav.open("publish") }
+                GhostButton("Editar perfil", modifier = Modifier.weight(1f)) { c.sheet("name") }
+            }
+        }
+        val planShape = RoundedCornerShape(16.dp)
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp).fillMaxWidth().clip(planShape).background(S.CARD).border(1.dp, S.LN, planShape)
+                .clickable { c.nav.goTab(Tab.Premium) }.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Ic(Ico.Crown, 26.dp, S.PINK)
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                T(if (a.premium) "Plano Premium ${a.plan}" else "Plano Grátis", 16f, true, S.TX)
+                T(if (a.premium) "Gerenciar assinatura" else "Conhecer o Premium", 14f, false, S.MU)
+            }
+            Ic(Ico.ChevR, 20.dp, S.MU)
+        }
+        ProfileRow(Ico.Heart, "Músicas curtidas", "${a.liked.size}") { c.openPlaylist("liked") }
+        ProfileRow(Ico.Library, "Minhas playlists", "${a.playlists.size}") { c.nav.libTab = "Playlists"; c.nav.goTab(Tab.Library) }
+        ProfileRow(Ico.Save, "Publicações salvas", "${a.savedPosts.size}") { c.nav.libTab = "Salvos"; c.nav.goTab(Tab.Library) }
+        ProfileRow(Ico.Wave, "Qualidade do áudio", a.quality) { c.nav.open("settings") }
+
+        if (a.isArtist) {
+            Section("Suas músicas")
+            if (a.myTracks.isEmpty()) {
+                T("Você ainda não publicou nada. Toque em Publicar para enviar a primeira música.", 15f, false, S.MU, Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
+            }
+            val ids = a.myTracks.map { it.id }
+            ids.forEachIndexed { i, id -> TrackRow(c, id, ids, i, onRemove = { a.removeTrack(id); c.toast("Música removida") }) }
+            Section("Suas publicações")
+            if (a.myPosts.isEmpty()) {
+                T("Suas publicações no Mix aparecem aqui.", 15f, false, S.MU, Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
+            }
+            a.myPosts.toList().forEach { p ->
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        T(p.text.replace("\n", " "), 15f, false, S.TX, maxLines = 2)
+                        T(p.kind + " · " + p.ago, 13f, false, S.MU)
+                    }
+                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).clickable { a.removePost(p.id); c.toast("Publicação removida") }, contentAlignment = Alignment.Center) { Ic(Ico.Trash, 22.dp, S.MU) }
+                }
+            }
+            Box(modifier = Modifier.padding(16.dp)) {
+                GhostButton("Voltar para conta de usuário", modifier = Modifier.fillMaxWidth()) {
+                    a.accountType = "user"; a.save(); c.toast("Agora você é só usuário.")
+                }
+            }
+        } else {
+            Box(modifier = Modifier.padding(16.dp)) {
+                GhostButton("Quero ser artista", Ico.Upload, Modifier.fillMaxWidth()) {
+                    a.becomeArtist(a.artistGenre)
+                    c.toast("Pronto! Agora você pode publicar.")
+                }
+            }
+        }
+        ProfileRow(Ico.Back, "Sair da conta", a.email) { c.sheet("logout") }
+    }
+}
+
+// ───────────── Publicar (só artista) ─────────────
+@Composable
+private fun SwitchRow(text: String, sub: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+            T(text, 16f, false, S.TX)
+            if (sub.isNotEmpty()) T(sub, 13f, false, S.MU)
+        }
+        Switch(
+            checked = on, onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = S.PINK, checkedThumbColor = Color.White, uncheckedTrackColor = Color(0xFF3A3642), uncheckedThumbColor = Color.White, uncheckedBorderColor = Color(0xFF3A3642))
+        )
+    }
+}
+
+@Composable
+private fun Label(text: String) {
+    T(text, 13f, true, S.MU, Modifier.padding(start = 18.dp, top = 14.dp, bottom = 6.dp))
+}
+
+@Composable
+private fun CoverPicker(selected: Int, onPick: (Int) -> Unit) {
+    ChipRow {
+        for (i in 0 until 7) {
+            Box(
+                modifier = Modifier.size(58.dp).clip(RoundedCornerShape(14.dp))
+                    .border(if (selected == i) 3.dp else 0.dp, if (selected == i) Color.White else Color.Transparent, RoundedCornerShape(14.dp))
+                    .clickable { onPick(i) }
+            ) { Art(i, Modifier.size(58.dp), RoundedCornerShape(14.dp)) }
+        }
+    }
+}
+
+@Composable
+fun PublishScreen(c: Ctx) {
+    val ctx = LocalContext.current
+    var tab by remember { mutableStateOf("Música") }
+    var title by remember { mutableStateOf("") }
+    var genre by remember { mutableStateOf(c.app.artistGenre) }
+    var cover by remember { mutableStateOf(1) }
+    var explicit by remember { mutableStateOf(false) }
+    var announce by remember { mutableStateOf(true) }
+    var rights by remember { mutableStateOf(false) }
+    var fileName by remember { mutableStateOf("") }
+    var fileDur by remember { mutableStateOf(0) }
+    var postText by remember { mutableStateOf("") }
+    var postKind by remember { mutableStateOf("Novidade") }
+    var postTrack by remember { mutableStateOf("") }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            var nm = ""
+            try {
+                ctx.contentResolver.query(uri, null, null, null, null)?.use { cur ->
+                    val i = cur.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (i >= 0 && cur.moveToFirst()) nm = cur.getString(i) ?: ""
+                }
+            } catch (_: Exception) { }
+            var secs = 0
+            try {
+                val r = MediaMetadataRetriever()
+                r.setDataSource(ctx, uri)
+                secs = ((r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000L).toInt()
+                r.release()
+            } catch (_: Exception) { }
+            fileName = if (nm.isBlank()) "áudio escolhido" else nm
+            fileDur = secs
+            if (title.isBlank()) title = fileName.substringBeforeLast('.')
+        }
+    }
+
+    Page(glow = true) {
+        DetailBar(c, "Publicar")
+        if (!c.app.isArtist) {
+            T("Só contas de artista podem publicar. Abra o seu perfil e toque em “Quero ser artista”.", 16f, false, S.MU, Modifier.padding(24.dp), center = true)
+            return@Page
+        }
+        ChipRow {
+            PinkChip("Música", tab == "Música", Ico.Note) { tab = "Música" }
+            PinkChip("Publicação no Mix", tab == "Mix", Ico.Wave) { tab = "Mix" }
+        }
+        if (tab == "Música") {
+            val boxShape = RoundedCornerShape(18.dp)
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(boxShape).border(1.5.dp, if (fileName.isEmpty()) Color(0xFF5A5565) else S.PINK, boxShape)
+                    .clickable { picker.launch(arrayOf("audio/*")) }.padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Ic(if (fileName.isEmpty()) Ico.Upload else Ico.Note, 30.dp, if (fileName.isEmpty()) S.TX else S.PINK)
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    T(if (fileName.isEmpty()) "Escolher arquivo de áudio" else fileName, 16f, true, S.TX, maxLines = 1)
+                    T(if (fileName.isEmpty()) "MP3, WAV, M4A ou FLAC do seu aparelho" else if (fileDur > 0) mmss(fileDur) else "Toque para trocar", 13f, false, S.MU)
+                }
+            }
+            Label("Capa")
+            CoverPicker(cover) { cover = it }
+            Label("Título")
+            Box(modifier = Modifier.padding(horizontal = 16.dp)) { InputField(title, { title = it }, "Nome da música") }
+            Label("Gênero")
+            ChipRow { Catalog.genres.forEach { g -> PinkChip(g, genre == g) { genre = g } } }
+            SwitchRow("Conteúdo explícito", "Marque se a letra tem palavrões", explicit) { explicit = it }
+            SwitchRow("Avisar no Mix", "Cria uma publicação de lançamento", announce) { announce = it }
+            Row(modifier = Modifier.fillMaxWidth().clickable { rights = !rights }.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = rights, onCheckedChange = { rights = it }, colors = CheckboxDefaults.colors(checkedColor = S.PINK, uncheckedColor = Color(0xFF8A8596), checkmarkColor = Color.White))
+                T("Confirmo que a música é minha ou que tenho autorização para publicá-la.", 14f, false, S.TX, Modifier.weight(1f))
+            }
+            Box(modifier = Modifier.padding(16.dp)) {
+                PinkButton("Publicar música", modifier = Modifier.fillMaxWidth()) {
+                    if (title.isBlank()) c.toast("Dê um título para a música.")
+                    else if (fileName.isEmpty()) c.toast("Escolha o arquivo de áudio.")
+                    else if (!rights) c.toast("Confirme que você tem os direitos da música.")
+                    else {
+                        val t = c.app.publishTrack(title.trim(), genre, explicit, cover, if (fileDur > 0) fileDur else 180)
+                        if (announce) c.app.publishPost("Lançamento", "Saiu “" + t.title + "”! Ouve aí. 🎵", t.id)
+                        c.toast("Música publicada!")
+                        c.nav.back()
+                    }
+                }
+            }
+            T("No app de teste o som continua sendo de exemplo; só o nome e a duração vêm do seu arquivo.", 13f, false, S.MU, Modifier.padding(horizontal = 24.dp), center = true)
+        } else {
+            Label("O que você quer contar?")
+            val areaShape = RoundedCornerShape(14.dp)
+            Box(
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().defaultMinSize(minHeight = 120.dp).clip(areaShape)
+                    .background(Color(0xFF241F2B)).padding(horizontal = 14.dp, vertical = 13.dp)
+            ) {
+                if (postText.isEmpty()) T("Escreva sua publicação", 16f, false, S.MU)
+                BasicTextField(
+                    value = postText, onValueChange = { postText = it },
+                    textStyle = TextStyle(color = S.TX, fontSize = 16.sp),
+                    cursorBrush = SolidColor(S.TX),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Label("Tipo")
+            ChipRow { listOf("Novidade", "Bastidores", "Clipe", "Lançamento").forEach { k -> PinkChip(k, postKind == k) { postKind = k } } }
+            if (c.app.myTracks.isNotEmpty()) {
+                Label("Anexar uma música sua (opcional)")
+                ChipRow {
+                    PinkChip("Nenhuma", postTrack.isEmpty()) { postTrack = "" }
+                    c.app.myTracks.toList().forEach { t -> PinkChip(t.title, postTrack == t.id) { postTrack = t.id } }
+                }
+            }
+            Box(modifier = Modifier.padding(16.dp)) {
+                PinkButton("Publicar no Mix", modifier = Modifier.fillMaxWidth()) {
+                    if (postText.isBlank()) c.toast("Escreva algo para publicar.")
+                    else {
+                        c.app.publishPost(postKind, postText.trim(), if (postTrack.isEmpty()) null else postTrack)
+                        c.toast("Publicado no Mix!")
+                        c.nav.goTab(Tab.Mix)
+                    }
+                }
+            }
+        }
+    }
+}

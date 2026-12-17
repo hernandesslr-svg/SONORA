@@ -1,0 +1,452 @@
+package app.qinbly.teste
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@Composable
+private fun Tile(modifier: Modifier, art: Int, title: String, sub: String, circle: Boolean = false, onClick: () -> Unit) {
+    Column(modifier = modifier.clip(RoundedCornerShape(14.dp)).clickable { onClick() }) {
+        Art(art, Modifier.fillMaxWidth().aspectRatio(1f), if (circle) CircleShape else RoundedCornerShape(14.dp))
+        T(title, 16f, true, S.TX, Modifier.padding(top = 6.dp), maxLines = 1)
+        T(sub, 14f, false, S.MU, maxLines = 1)
+    }
+}
+
+@Composable
+private fun TileGrid(items: List<List<Any>>, onClick: (Int) -> Unit) {
+    Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        items.chunked(2).forEachIndexed { r, row ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEachIndexed { k, it2 ->
+                    Tile(Modifier.weight(1f), it2[0] as Int, it2[1] as String, it2[2] as String) { onClick(r * 2 + k) }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+// ───────────── Listas das categorias do Explorar ─────────────
+@Composable
+fun ListScreen(c: Ctx, kind: String) {
+    val title = when (kind) {
+        "made" -> "Feito para você"; "mixes" -> "Mixes para você"; "playlists" -> "Playlists"; "albums" -> "Álbuns"
+        "radios" -> "Ao Vivo"; "new" -> "Lançamentos"; "top" -> "Mais Ouvidas"; "foryou" -> "Para Você"
+        "recent" -> "Ouça novamente"; else -> "Gêneros Musicais"
+    }
+    Page {
+        DetailBar(c, title)
+        when (kind) {
+            "made", "mixes", "playlists" -> {
+                val pls = when (kind) { "made" -> Catalog.made; "mixes" -> Catalog.mixes; else -> Catalog.allPlaylists }
+                TileGrid(pls.map { listOf(it.art, it.title, "${it.trackIds.size} músicas") }) { c.openPlaylist(pls[it].id) }
+            }
+            "albums" -> {
+                val al = Catalog.albums
+                TileGrid(al.map { listOf(it.art, it.title, Catalog.artist(it.artistId)?.name ?: "") }) { c.openAlbum(al[it].id) }
+            }
+            "new" -> {
+                val al = Catalog.albums.sortedByDescending { it.year }
+                TileGrid(al.map { listOf(it.art, it.title, "${it.year} · " + (Catalog.artist(it.artistId)?.name ?: "")) }) { c.openAlbum(al[it].id) }
+            }
+            "radios" -> {
+                val ids = Catalog.radios.map { it.id }
+                Catalog.radios.forEach { r ->
+                    val cur = c.player.current?.id == r.id
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { c.player.playList(ids, ids.indexOf(r.id)) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Art(r.art, Modifier.size(68.dp), RoundedCornerShape(12.dp)) { Ic(Ico.Live, 30.dp, Color.White, ) }
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            T(r.title, 19f, true, if (cur) S.PINK else S.TX)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(S.RED).padding(horizontal = 7.dp, vertical = 2.dp)) { T("AO VIVO", 11f, true, Color.White) }
+                                Spacer(Modifier.width(8.dp))
+                                T(r.genre, 15f, false, S.MU)
+                            }
+                        }
+                        Ic(if (cur && c.player.playing) Ico.Pause else Ico.Play, 30.dp, S.TX)
+                    }
+                }
+            }
+            "top" -> {
+                val ids = Catalog.allTracks.sortedByDescending { it.plays }.take(20).map { it.id }
+                ids.forEachIndexed { i, id -> TrackRow(c, id, ids, i) }
+            }
+            "foryou" -> {
+                val followed = c.app.followed.toSet()
+                val ids = Catalog.allTracks.sortedByDescending { (if (it.artistId in followed) 1_000_000_000 else 0) + it.plays }.take(20).map { it.id }
+                ids.forEachIndexed { i, id -> TrackRow(c, id, ids, i) }
+            }
+            "recent" -> {
+                val ids = c.app.recents.toList()
+                if (ids.isEmpty()) T("Você ainda não ouviu nada.", 16f, false, S.MU, Modifier.padding(24.dp), center = true)
+                ids.forEachIndexed { i, id -> TrackRow(c, id, ids, i) }
+            }
+            else -> GenreGrid(c)
+        }
+    }
+}
+
+// ───────────── Playlist / álbum / favoritas ─────────────
+@Composable
+private fun CollectionPage(c: Ctx, title: String, desc: String, art: Int, ids: List<String>, menuKind: String, menuId: String, removable: (String) -> Unit = {}, canRemove: Boolean = false, sub: String = "") {
+    val total = ids.sumOf { Catalog.track(it)?.dur ?: 0 }
+    Page(glow = true) {
+        DetailBar(c, "") {
+            if (menuKind.isNotEmpty()) IconBtn(Ico.More, onClick = { c.sheet(menuKind, menuId) })
+        }
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Art(art, Modifier.size(220.dp).border(1.dp, S.LN, RoundedCornerShape(20.dp)), RoundedCornerShape(20.dp))
+            Spacer(Modifier.height(16.dp))
+            T(title, 28f, true, S.TX, center = true)
+            if (desc.isNotEmpty()) T(desc, 15f, false, S.MU, center = true)
+            T(sub.ifEmpty { "${ids.size} músicas · ${total / 60} min" }, 14f, false, S.MU, Modifier.padding(top = 2.dp), center = true)
+        }
+        Row(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PinkButton("Tocar", Ico.Play, Modifier.weight(1f)) { if (ids.isNotEmpty()) c.player.playList(ids) else c.toast("Esta lista está vazia.") }
+            GhostButton("Aleatório", Ico.Shuffle, Modifier.weight(1f)) { if (ids.isNotEmpty()) c.player.playList(ids, shuffleOn = true) else c.toast("Esta lista está vazia.") }
+        }
+        if (ids.isEmpty()) T("Nenhuma música ainda. Use o ⋮ de qualquer música e escolha “Adicionar à playlist”.", 16f, false, S.MU, Modifier.padding(24.dp), center = true)
+        ids.forEachIndexed { i, id ->
+            TrackRow(c, id, ids, i, onRemove = if (canRemove) ({ removable(id) }) else null)
+        }
+    }
+}
+
+@Composable
+fun PlaylistScreen(c: Ctx, id: String) {
+    when {
+        id == "liked" -> CollectionPage(c, "Minhas favoritas", "Todas as músicas que você curtiu", 1, c.app.liked.toList(), "", "")
+        id.startsWith("u:") -> {
+            val p = c.app.userPlaylist(id.removePrefix("u:"))
+            if (p == null) { Page { DetailBar(c, "Playlist"); T("Esta playlist não existe mais.", 16f, false, S.MU, Modifier.padding(24.dp)) } }
+            else CollectionPage(c, p.name, "Playlist sua", 6, p.tracks.toList(), "plmenu", id, removable = { t -> p.tracks.remove(t); c.app.save() }, canRemove = true)
+        }
+        else -> {
+            val p = Catalog.playlist(id)
+            if (p == null) { Page { DetailBar(c, "Playlist"); T("Playlist não encontrada.", 16f, false, S.MU, Modifier.padding(24.dp)) } }
+            else CollectionPage(c, p.title, p.desc, p.art, p.trackIds, "plmenu", id)
+        }
+    }
+}
+
+@Composable
+fun AlbumScreen(c: Ctx, id: String) {
+    val a = Catalog.album(id)
+    if (a == null) { Page { DetailBar(c, "Álbum"); T("Álbum não encontrado.", 16f, false, S.MU, Modifier.padding(24.dp)) }; return }
+    val artist = Catalog.artist(a.artistId)
+    CollectionPage(c, a.title, (artist?.name ?: "") + " · " + a.year, a.art, a.trackIds, "album", id, sub = "${a.trackIds.size} músicas · Álbum")
+}
+
+// ───────────── Artista ─────────────
+@Composable
+fun ArtistScreen(c: Ctx, id: String) {
+    val a = Catalog.artist(id)
+    if (a == null) { Page { DetailBar(c, "Artista"); T("Artista não encontrado.", 16f, false, S.MU, Modifier.padding(24.dp)) }; return }
+    val following = c.app.followed.contains(id)
+    val ids = Catalog.allTracks.filter { it.artistId == id }.map { it.id }
+    Page(glow = true) {
+        DetailBar(c, "") { IconBtn(Ico.Share, onClick = { c.share("Conheça ${a.name} no SONORA!") }) }
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Avatar(a.art, 150.dp)
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                T(a.name, 30f, true, S.TX)
+                Spacer(Modifier.width(8.dp))
+                Verified(22.dp)
+            }
+            T(a.genre + " · " + a.fans + " ouvintes por mês", 15f, false, S.MU)
+        }
+        Row(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PinkButton("Tocar", Ico.Play, Modifier.weight(1f)) { c.player.playList(ids) }
+            GhostButton(if (following) "Seguindo" else "Seguir", if (following) Ico.Check else Ico.Plus, Modifier.weight(1f)) {
+                c.app.toggle(c.app.followed, id)
+                c.toast(if (following) "Você deixou de seguir ${a.name}" else "Agora você segue ${a.name}")
+            }
+        }
+        Section("Populares")
+        ids.forEachIndexed { i, tid -> TrackRow(c, tid, ids, i) }
+        Section("Álbuns")
+        Row(modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Catalog.albums.filter { it.artistId == id }.forEach { al ->
+                CoverCard(al.art, al.title, "${al.year} · Álbum", 150) { c.openAlbum(al.id) }
+            }
+        }
+        Section("Sobre")
+        T(a.bio, 16f, false, Color(0xFFE6E0EE), Modifier.padding(horizontal = 16.dp))
+    }
+}
+
+@Composable
+fun GenreScreen(c: Ctx, genre: String) {
+    val ids = Catalog.allTracks.filter { it.genre == genre }.map { it.id }
+    val artists = Catalog.allArtists.filter { it.genre == genre }
+    Page(glow = true) {
+        DetailBar(c, "")
+        Art(Catalog.genreArt(genre), Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(140.dp), RoundedCornerShape(20.dp)) {
+            T(genre, 36f, true, Color.White, Modifier.align(Alignment.BottomStart).padding(16.dp))
+        }
+        Row(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PinkButton("Tocar", Ico.Play, Modifier.weight(1f)) { c.player.playList(ids) }
+            GhostButton("Aleatório", Ico.Shuffle, Modifier.weight(1f)) { c.player.playList(ids, shuffleOn = true) }
+        }
+        if (artists.isNotEmpty()) {
+            Section("Artistas")
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                artists.forEach { a ->
+                    Column(modifier = Modifier.width(100.dp).clickable { c.openArtist(a.id) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Avatar(a.art, 90.dp)
+                        T(a.name, 14f, true, S.TX, Modifier.padding(top = 4.dp), maxLines = 1, center = true)
+                    }
+                }
+            }
+        }
+        Section("Músicas")
+        ids.forEachIndexed { i, id -> TrackRow(c, id, ids, i) }
+    }
+}
+
+// ───────────── Buscar ─────────────
+@Composable
+fun SearchScreen(c: Ctx) {
+    var query by remember { mutableStateOf("") }
+    val q = query.trim()
+    val songs = if (q.length < 2) emptyList() else Catalog.allTracks.filter { t -> t.title.contains(q, true) || (Catalog.artist(t.artistId)?.name ?: "").contains(q, true) || t.genre.contains(q, true) }
+    val albums = if (q.length < 2) emptyList() else Catalog.albums.filter { a -> a.title.contains(q, true) || (Catalog.artist(a.artistId)?.name ?: "").contains(q, true) }
+    val artists = if (q.length < 2) emptyList() else Catalog.allArtists.filter { a -> a.name.contains(q, true) || a.genre.contains(q, true) }
+    val lists = if (q.length < 2) emptyList() else Catalog.allPlaylists.filter { it.title.contains(q, true) }
+    Page {
+        TopBar { TopActions(c) }
+        BigTitle("Buscar")
+        Spacer(Modifier.height(10.dp))
+        val fieldShape = RoundedCornerShape(28.dp)
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(56.dp).clip(fieldShape).background(Color(0xFF120B1C))
+                .border(2.dp, PinkBrush, fieldShape).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Ic(Ico.Search, 28.dp, S.TX)
+            Spacer(Modifier.width(12.dp))
+            Box(modifier = Modifier.weight(1f)) {
+                if (query.isEmpty()) T("Buscar músicas, artistas, álbuns ou playlists", 16f, false, S.MU, maxLines = 1)
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = S.TX, fontSize = 16.sp),
+                    cursorBrush = SolidColor(S.TX),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { c.app.addSearch(query) }),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (query.isNotEmpty()) Box(modifier = Modifier.size(32.dp).clip(CircleShape).clickable { query = "" }, contentAlignment = Alignment.Center) { Ic(Ico.Close, 22.dp, S.TX) }
+        }
+        if (q.length < 2) {
+            if (c.app.searches.isNotEmpty()) {
+                Row(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    T("Buscas recentes", 20f, true, S.TX, Modifier.weight(1f))
+                    Box(modifier = Modifier.clickable { c.app.searches.clear(); c.app.save() }) { T("Limpar tudo", 15f, false, S.PINK) }
+                }
+                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    c.app.searches.toList().forEach { r ->
+                        Row(
+                            modifier = Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF1E1B24)).border(1.dp, S.LN, RoundedCornerShape(22.dp))
+                                .clickable { query = r }.padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Ic(Ico.Clock, 22.dp, S.TX)
+                            Spacer(Modifier.width(8.dp))
+                            T(r, 16f, false, S.TX, maxLines = 1)
+                            Spacer(Modifier.width(10.dp))
+                            Box(modifier = Modifier.size(24.dp).clickable { c.app.searches.remove(r); c.app.save() }, contentAlignment = Alignment.Center) { Ic(Ico.Close, 20.dp, S.TX) }
+                        }
+                    }
+                }
+            }
+            ExploreSections(c)
+            Section("Em alta")
+            val hot = Catalog.allTracks.sortedByDescending { it.plays }.take(5).map { it.id }
+            hot.forEachIndexed { i, id -> TrackRow(c, id, hot, i) }
+        } else {
+            T("Resultados da busca", 22f, true, S.TX, Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp))
+            if (songs.isEmpty() && albums.isEmpty() && artists.isEmpty() && lists.isEmpty()) {
+                T("Nada encontrado para “$q”.", 16f, false, S.MU, Modifier.padding(16.dp))
+            }
+            if (songs.isNotEmpty()) {
+                SearchHead(Ico.Note, "Músicas")
+                val ids = songs.map { it.id }
+                ids.take(6).forEach { id -> TrackRow(c, id, ids) }
+            }
+            if (albums.isNotEmpty()) {
+                SearchHead(Ico.Disc, "Álbuns")
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    albums.forEach { a -> CoverCard(a.art, a.title, Catalog.artist(a.artistId)?.name ?: "", 130) { c.app.addSearch(q); c.openAlbum(a.id) } }
+                }
+            }
+            if (artists.isNotEmpty()) {
+                SearchHead(Ico.User, "Artistas")
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    artists.forEach { a ->
+                        Column(modifier = Modifier.width(96.dp).clickable { c.app.addSearch(q); c.openArtist(a.id) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Avatar(a.art, 86.dp)
+                            Row(modifier = Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                T(a.name, 13f, false, S.TX, Modifier.weight(1f, fill = false), maxLines = 1)
+                                Spacer(Modifier.width(3.dp))
+                                Verified(14.dp)
+                            }
+                        }
+                    }
+                }
+            }
+            if (lists.isNotEmpty()) {
+                SearchHead(Ico.PlaylistAdd, "Playlists")
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    lists.forEach { p -> CoverCard(p.art, p.title, "${p.trackIds.size} músicas", 130) { c.app.addSearch(q); c.openPlaylist(p.id) } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchHead(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
+    Row(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Ic(icon, 24.dp, S.TX)
+        Spacer(Modifier.width(10.dp))
+        T(text, 19f, true, S.TX)
+    }
+}
+
+// ───────────── Notificações ─────────────
+@Composable
+fun NotifsScreen(c: Ctx) {
+    LaunchedEffect(Unit) {
+        c.app.unread = 0
+        c.app.save()
+    }
+    Page(glow = true) {
+        DetailBar(c, "Notificações")
+        Catalog.notes.forEach { n ->
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { if (n.artistId != null) c.openArtist(n.artistId) else c.nav.goTab(Tab.Premium) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val a = n.artistId?.let { Catalog.artist(it) }
+                if (a != null) Avatar(a.art, 52.dp) else Box(modifier = Modifier.size(52.dp).clip(CircleShape).background(Color(0x33FF8A1F)), contentAlignment = Alignment.Center) { Ic(Ico.Crown, 26.dp, S.PINK) }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    T(n.text, 16f, false, S.TX)
+                    T(n.ago, 13f, false, S.MU)
+                }
+            }
+        }
+    }
+}
+
+// ───────────── Configurações / perfil ─────────────
+@Composable
+fun SettingsScreen(c: Ctx) {
+    Page(glow = true) {
+        DetailBar(c, "Configurações")
+        Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Avatar(1, 72.dp)
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                T(c.app.name, 24f, true, S.TX, maxLines = 1)
+                T(if (c.app.premium) "Plano Premium ${c.app.plan}" else "Plano Grátis", 15f, false, if (c.app.premium) S.PINK else S.MU)
+            }
+            Box(modifier = Modifier.size(44.dp).clip(CircleShape).clickable { c.sheet("name") }, contentAlignment = Alignment.Center) { Ic(Ico.Edit, 24.dp, S.TX) }
+        }
+        Section("Conta")
+        SheetRow(Ico.Crown, if (c.app.premium) "Gerenciar assinatura" else "Conhecer o Premium") { c.nav.goTab(Tab.Premium) }
+        Section("Áudio")
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PinkChip("Normal · 128 kbps", c.app.quality == "Normal") { c.app.quality = "Normal"; c.app.save() }
+            PinkChip("Alta · 320 kbps", c.app.quality == "Alta") {
+                if (c.isPremiumOr("O áudio de alta qualidade é do plano Premium.")) { c.app.quality = "Alta"; c.app.save() }
+            }
+        }
+        Section("Conta")
+        T(c.app.email, 14f, false, S.MU, Modifier.padding(horizontal = 16.dp, vertical = 2.dp), maxLines = 1)
+        SheetRow(Ico.Back, "Sair da conta") { c.sheet("logout") }
+        Section("Dados do aparelho")
+        SheetRow(Ico.Clock, "Limpar buscas recentes") { c.app.searches.clear(); c.app.save(); c.toast("Buscas apagadas") }
+        SheetRow(Ico.Queue, "Limpar histórico de reprodução") { c.app.recents.clear(); c.app.save(); c.toast("Histórico apagado") }
+        SheetRow(Ico.ArrowDown, "Remover todos os downloads") { c.app.downloads.clear(); c.app.save(); c.toast("Downloads removidos") }
+        SheetRow(Ico.Trash, "Redefinir o app de teste", S.RED) { c.app.reset(); c.toast("App redefinido") }
+        T("SONORA · versão de exemplo, sem servidor. As músicas são sintetizadas no aparelho.", 13f, false, S.MU, Modifier.padding(16.dp))
+    }
+}
+
+// ───────────── Fila ─────────────
+@Composable
+fun QueueScreen(c: Ctx) {
+    val p = c.player
+    Page {
+        DetailBar(c, "Fila de reprodução") {
+            Box(modifier = Modifier.clickable {
+                if (p.queue.size > 1) {
+                    for (i in p.queue.size - 1 downTo 0) if (i != p.index) p.removeAt(i)
+                }
+            }.padding(8.dp)) { T("Limpar", 15f, true, S.PINK) }
+        }
+        if (p.queue.isEmpty()) T("A fila está vazia.", 16f, false, S.MU, Modifier.padding(24.dp), center = true)
+        p.queue.toList().forEachIndexed { i, id ->
+            val t = Catalog.track(id)
+            if (t != null) {
+                val cur = i == p.index
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { p.playAt(i) }.padding(horizontal = 16.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Art(t.art, Modifier.size(52.dp), RoundedCornerShape(8.dp)) { if (cur) Ic(Ico.Wave, 22.dp, Color.White) }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        T(t.title, 17f, true, if (cur) S.PINK else S.TX, maxLines = 1)
+                        T(if (cur) "Tocando agora" else (Catalog.artist(t.artistId)?.name ?: ""), 14f, false, S.MU, maxLines = 1)
+                    }
+                    if (!cur) Box(modifier = Modifier.size(44.dp).clip(CircleShape).clickable { p.removeAt(i) }, contentAlignment = Alignment.Center) { Ic(Ico.Close, 22.dp, S.MU) }
+                }
+            }
+        }
+    }
+}

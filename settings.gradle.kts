@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "ZereiMaisUm"
+rootProject.name = "SONORA"
 include(":app")

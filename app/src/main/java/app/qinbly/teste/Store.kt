@@ -1,0 +1,454 @@
+package app.qinbly.teste
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
+
+class UserPlaylist(val id: String, name: String, ids: List<String>) {
+    var name by mutableStateOf(name)
+    val tracks = mutableStateListOf<String>().apply { addAll(ids) }
+}
+
+// Tudo que o usuário faz no app (curtir, seguir, criar playlist...) fica salvo no aparelho.
+class AppState(private val ctx: Context) {
+    private val prefs = ctx.getSharedPreferences("sonora", Context.MODE_PRIVATE)
+    // Contas ficam só neste aparelho (app de teste, sem servidor). A senha é guardada com hash + sal.
+    private val accPrefs = ctx.getSharedPreferences("sonora_accounts", Context.MODE_PRIVATE)
+    var email by mutableStateOf(accPrefs.getString("session", "") ?: "")
+    val loggedIn: Boolean get() = email.isNotEmpty()
+    private val dataKey: String get() = "data_" + email
+
+    var name by mutableStateOf("João")
+    var premium by mutableStateOf(false)
+    var hadPremium by mutableStateOf(false)
+    var plan by mutableStateOf("Mensal")
+    var quality by mutableStateOf("Normal")
+    var unread by mutableStateOf(3)
+    // Tipo de conta: "" (ainda não escolheu), "user" (só ouve) ou "artist" (ouve e publica).
+    var accountType by mutableStateOf("")
+    var artistGenre by mutableStateOf("Pop")
+    val myTracks = mutableStateListOf<Track>()
+    val myPosts = mutableStateListOf<Post>()
+    val isArtist: Boolean get() = accountType == "artist"
+
+    val liked = mutableStateListOf<String>()
+    val recents = mutableStateListOf<String>()
+    val playlists = mutableStateListOf<UserPlaylist>()
+    val savedPlaylists = mutableStateListOf<String>()
+    val savedAlbums = mutableStateListOf<String>()
+    val followed = mutableStateListOf<String>()
+    val downloads = mutableStateListOf<String>()
+    val searches = mutableStateListOf<String>()
+    val likedPosts = mutableStateListOf<String>()
+    val savedPosts = mutableStateListOf<String>()
+    val comments = mutableStateMapOf<String, List<String>>()
+
+    init { load() }
+
+    private fun strings(a: JSONArray?): List<String> {
+        val out = ArrayList<String>()
+        if (a != null) for (i in 0 until a.length()) out.add(a.getString(i))
+        return out
+    }
+
+    private fun load() {
+        if (!loggedIn) return
+        val raw = prefs.getString(dataKey, null) ?: run {
+            // Primeira vez: já começa seguindo dois artistas e com algumas músicas curtidas.
+            followed.addAll(listOf("luna", "rafa"))
+            liked.addAll(listOf("t0", "t28", "t24"))
+            return
+        }
+        try {
+            val o = JSONObject(raw)
+            name = o.optString("name", "João")
+            premium = o.optBoolean("premium")
+            hadPremium = o.optBoolean("hadPremium")
+            plan = o.optString("plan", "Mensal")
+            quality = o.optString("quality", "Normal")
+            unread = o.optInt("unread", 3)
+            accountType = o.optString("accountType", "")
+            artistGenre = o.optString("artistGenre", "Pop")
+            val mt = o.optJSONArray("myTracks")
+            if (mt != null) for (i in 0 until mt.length()) {
+                val t = mt.getJSONObject(i)
+                myTracks.add(Track(t.getString("id"), t.getString("title"), "me", "", t.optInt("art"), t.optInt("dur", 180), t.optString("genre", "Pop"), t.optInt("seed"), explicit = t.optBoolean("explicit")))
+            }
+            val mp = o.optJSONArray("myPosts")
+            if (mp != null) for (i in 0 until mp.length()) {
+                val p = mp.getJSONObject(i)
+                val tid = p.optString("trackId", "")
+                myPosts.add(Post(p.getString("id"), "me", p.optString("kind", "Novidade"), p.optString("text"), p.optString("ago", "Agora"), 0, 0, if (tid.isBlank()) null else tid, 0))
+            }
+            syncMe()
+            liked.addAll(strings(o.optJSONArray("liked")))
+            recents.addAll(strings(o.optJSONArray("recents")))
+            savedPlaylists.addAll(strings(o.optJSONArray("savedPlaylists")))
+            savedAlbums.addAll(strings(o.optJSONArray("savedAlbums")))
+            followed.addAll(strings(o.optJSONArray("followed")))
+            downloads.addAll(strings(o.optJSONArray("downloads")))
+            searches.addAll(strings(o.optJSONArray("searches")))
+            likedPosts.addAll(strings(o.optJSONArray("likedPosts")))
+            savedPosts.addAll(strings(o.optJSONArray("savedPosts")))
+            val pls = o.optJSONArray("playlists")
+            if (pls != null) for (i in 0 until pls.length()) {
+                val p = pls.getJSONObject(i)
+                playlists.add(UserPlaylist(p.getString("id"), p.getString("name"), strings(p.optJSONArray("tracks"))))
+            }
+            val cm = o.optJSONObject("comments")
+            if (cm != null) for (k in cm.keys()) comments[k] = strings(cm.optJSONArray(k))
+        } catch (_: Exception) { }
+    }
+
+    fun save() {
+        if (!loggedIn) return
+        val o = JSONObject()
+        o.put("name", name)
+        o.put("premium", premium)
+        o.put("hadPremium", hadPremium)
+        o.put("plan", plan)
+        o.put("quality", quality)
+        o.put("unread", unread)
+        o.put("accountType", accountType)
+        o.put("artistGenre", artistGenre)
+        val mt = JSONArray()
+        myTracks.forEach { t ->
+            val to = JSONObject()
+            to.put("id", t.id); to.put("title", t.title); to.put("art", t.art); to.put("dur", t.dur)
+            to.put("genre", t.genre); to.put("seed", t.seed); to.put("explicit", t.explicit)
+            mt.put(to)
+        }
+        o.put("myTracks", mt)
+        val mp = JSONArray()
+        myPosts.forEach { p ->
+            val po = JSONObject()
+            po.put("id", p.id); po.put("kind", p.kind); po.put("text", p.text); po.put("ago", p.ago); po.put("trackId", p.trackId ?: "")
+            mp.put(po)
+        }
+        o.put("myPosts", mp)
+        o.put("liked", JSONArray(liked.toList()))
+        o.put("recents", JSONArray(recents.toList()))
+        o.put("savedPlaylists", JSONArray(savedPlaylists.toList()))
+        o.put("savedAlbums", JSONArray(savedAlbums.toList()))
+        o.put("followed", JSONArray(followed.toList()))
+        o.put("downloads", JSONArray(downloads.toList()))
+        o.put("searches", JSONArray(searches.toList()))
+        o.put("likedPosts", JSONArray(likedPosts.toList()))
+        o.put("savedPosts", JSONArray(savedPosts.toList()))
+        val pls = JSONArray()
+        playlists.forEach { p ->
+            val po = JSONObject()
+            po.put("id", p.id)
+            po.put("name", p.name)
+            po.put("tracks", JSONArray(p.tracks.toList()))
+            pls.put(po)
+        }
+        o.put("playlists", pls)
+        val cm = JSONObject()
+        comments.forEach { (k, v) -> cm.put(k, JSONArray(v)) }
+        o.put("comments", cm)
+        prefs.edit().putString(dataKey, o.toString()).apply()
+    }
+
+    // Atualiza o perfil do artista no catálogo (nome, gênero e músicas publicadas).
+    fun syncMe() {
+        Catalog.extra.clear()
+        if (isArtist || myTracks.isNotEmpty()) {
+            Catalog.me = Artist("me", name, artistGenre, 1, "Artista no SONORA.", "0")
+            Catalog.extra.addAll(myTracks)
+        } else Catalog.me = null
+    }
+
+    fun becomeArtist(genre: String) {
+        accountType = "artist"
+        artistGenre = genre
+        syncMe()
+        save()
+    }
+
+    fun publishTrack(title: String, genre: String, explicit: Boolean, art: Int, dur: Int): Track {
+        val t = Track("m" + System.currentTimeMillis(), title, "me", "", art, dur.coerceAtLeast(30), genre, (title.hashCode() and 0x7fffffff) % 997, explicit = explicit)
+        myTracks.add(0, t)
+        syncMe()
+        save()
+        return t
+    }
+
+    fun removeTrack(id: String) {
+        myTracks.removeAll { it.id == id }
+        liked.remove(id); recents.remove(id); downloads.remove(id)
+        playlists.forEach { it.tracks.remove(id) }
+        syncMe()
+        save()
+    }
+
+    fun publishPost(kind: String, text: String, trackId: String?) {
+        myPosts.add(0, Post("mp" + System.currentTimeMillis(), "me", kind, text, "Agora", 0, 0, trackId, 0))
+        save()
+    }
+
+    fun removePost(id: String) { myPosts.removeAll { it.id == id }; save() }
+
+    fun reset() {
+        artistGenre = "Pop"; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
+        premium = false; plan = "Mensal"; quality = "Normal"; unread = 3
+        liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
+        followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear()
+        followed.addAll(listOf("luna", "rafa"))
+        liked.addAll(listOf("t0", "t28", "t24"))
+        save()
+    }
+
+    // ───── Contas (login local) ─────
+    private fun hash(pass: String, salt: String): String {
+        val d = java.security.MessageDigest.getInstance("SHA-256").digest((salt + pass).toByteArray())
+        return d.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun accounts(): JSONObject = try { JSONObject(accPrefs.getString("accounts", "{}") ?: "{}") } catch (e: Exception) { JSONObject() }
+
+    // Limpa tudo da memória (a conta atual continua guardada no aparelho).
+    private fun wipe() {
+        accountType = ""; artistGenre = "Pop"; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
+        name = "João"; premium = false; hadPremium = false; plan = "Mensal"; quality = "Normal"; unread = 3
+        liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
+        followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear()
+    }
+
+    // Cria a conta e já entra. Devolve a mensagem de erro, ou null se deu certo.
+    fun register(nm: String, mail: String, pass: String, type: String, genre: String): String? {
+        val e = mail.trim().lowercase()
+        val acc = accounts()
+        if (acc.has(e)) return "Já existe uma conta com esse e-mail. Toque em Entrar."
+        val salt = java.util.UUID.randomUUID().toString()
+        acc.put(e, JSONObject().put("salt", salt).put("hash", hash(pass, salt)))
+        accPrefs.edit().putString("accounts", acc.toString()).putString("session", e).apply()
+        wipe()
+        email = e
+        name = nm.trim(); accountType = type; artistGenre = genre
+        followed.addAll(listOf("luna", "rafa"))
+        liked.addAll(listOf("t0", "t28", "t24"))
+        syncMe()
+        save()
+        return null
+    }
+
+    // Entra (ou cria a conta) com o e-mail que o Google devolveu. A conta do Google não tem senha no app.
+    fun googleSignIn(mail: String, nm: String): String? {
+        val e = mail.trim().lowercase()
+        if (e.isEmpty()) return "O Google não devolveu o e-mail."
+        val acc = accounts()
+        val novo = !acc.has(e)
+        if (novo) acc.put(e, JSONObject().put("salt", "google").put("hash", ""))
+        accPrefs.edit().putString("accounts", acc.toString()).putString("session", e).apply()
+        wipe()
+        email = e
+        if (novo) {
+            name = nm.trim().ifEmpty { e.substringBefore("@") }
+            accountType = "user"
+            followed.addAll(listOf("luna", "rafa"))
+            liked.addAll(listOf("t0", "t28", "t24"))
+            syncMe()
+            save()
+        } else {
+            load()
+            syncMe()
+        }
+        return null
+    }
+
+    // Entra numa conta que já existe. Devolve a mensagem de erro, ou null se deu certo.
+    fun login(mail: String, pass: String): String? {
+        val e = mail.trim().lowercase()
+        val o = accounts().optJSONObject(e) ?: return "Não achamos conta com esse e-mail."
+        if (hash(pass, o.optString("salt")) != o.optString("hash")) return "Senha incorreta."
+        accPrefs.edit().putString("session", e).apply()
+        wipe()
+        email = e
+        load()
+        syncMe()
+        return null
+    }
+
+    fun logout() {
+        save()
+        accPrefs.edit().remove("session").apply()
+        wipe()
+        email = ""
+    }
+
+    // Liga/desliga um item de uma lista e salva. Devolve true se ficou ligado.
+    fun toggle(list: MutableList<String>, id: String, front: Boolean = true): Boolean {
+        val on: Boolean
+        if (list.contains(id)) { list.remove(id); on = false } else { if (front) list.add(0, id) else list.add(id); on = true }
+        save()
+        return on
+    }
+
+    fun isLiked(id: String) = liked.contains(id)
+
+    fun addRecent(id: String) {
+        recents.remove(id)
+        recents.add(0, id)
+        while (recents.size > 20) recents.removeAt(recents.lastIndex)
+        save()
+    }
+
+    fun addSearch(q: String) {
+        val t = q.trim()
+        if (t.length < 2) return
+        searches.remove(t)
+        searches.add(0, t)
+        while (searches.size > 8) searches.removeAt(searches.lastIndex)
+        save()
+    }
+
+    fun newPlaylist(name: String, first: String? = null): UserPlaylist {
+        val p = UserPlaylist("u" + System.currentTimeMillis(), name.trim().ifBlank { "Minha playlist" }, if (first != null) listOf(first) else emptyList())
+        playlists.add(0, p)
+        save()
+        return p
+    }
+
+    fun userPlaylist(id: String): UserPlaylist? = playlists.firstOrNull { it.id == id }
+}
+
+// Controle de reprodução: fila, embaralhar, repetir, anúncios do plano grátis.
+class Player(private val app: AppState) {
+    val queue = androidx.compose.runtime.mutableStateListOf<String>()
+    var index by mutableStateOf(-1)
+    var playing by mutableStateOf(false)
+    var pos by mutableStateOf(0f)
+    var shuffle by mutableStateOf(false)
+    var repeat by mutableStateOf(0)
+    var adLeft by mutableStateOf(0f)
+    private var changes = 0
+    private val engine = AudioEngine()
+
+    val current: Track? get() = queue.getOrNull(index)?.let { Catalog.track(it) }
+
+    fun playList(ids: List<String>, start: Int = 0, shuffleOn: Boolean = false) {
+        val list = ids.filter { Catalog.track(it) != null }
+        if (list.isEmpty()) return
+        queue.clear()
+        if (shuffleOn) {
+            queue.addAll(list.shuffled())
+            shuffle = true
+            startAt(0)
+        } else {
+            queue.addAll(list)
+            startAt(start.coerceIn(0, list.size - 1))
+        }
+    }
+
+    private fun startAt(i: Int) {
+        index = i
+        pos = 0f
+        val t = current ?: return
+        engine.load(t.seed, 0f)
+        if (!t.live) app.addRecent(t.id)
+        changes++
+        if (!app.premium && !t.live && changes % 4 == 0) {
+            adLeft = 5f
+            playing = true
+            engine.setPlaying(false)
+        } else {
+            adLeft = 0f
+            playing = true
+            engine.setPlaying(true)
+        }
+    }
+
+    fun toggle() {
+        if (current == null) return
+        playing = !playing
+        engine.setPlaying(playing && adLeft <= 0f)
+    }
+
+    fun next(auto: Boolean = false) {
+        if (queue.isEmpty()) return
+        if (auto && repeat == 2) { startAt(index); return }
+        var n = if (shuffle && queue.size > 1) {
+            var r = (0 until queue.size).random()
+            while (r == index) r = (0 until queue.size).random()
+            r
+        } else index + 1
+        if (n >= queue.size) {
+            if (repeat == 1 || !auto) n = 0 else {
+                playing = false
+                pos = 0f
+                engine.setPlaying(false)
+                engine.seekTo(0f)
+                return
+            }
+        }
+        startAt(n)
+    }
+
+    fun prev() {
+        if (queue.isEmpty()) return
+        if (pos > 3f) { seek(0f); return }
+        startAt(if (index > 0) index - 1 else 0)
+    }
+
+    fun seek(sec: Float) {
+        pos = sec
+        engine.seekTo(sec)
+    }
+
+    fun addNext(id: String) {
+        if (queue.isEmpty()) { playList(listOf(id)); return }
+        queue.add(index + 1, id)
+    }
+
+    fun addToQueue(id: String) {
+        if (queue.isEmpty()) { playList(listOf(id)); return }
+        queue.add(id)
+    }
+
+    // Deixa uma música pronta no mini player, sem tocar.
+    fun preload(id: String) {
+        val t = Catalog.track(id) ?: return
+        if (queue.isNotEmpty()) return
+        queue.add(id)
+        index = 0
+        pos = 0f
+        playing = false
+        engine.load(t.seed, 0f)
+    }
+
+    fun playAt(i: Int) { if (i in 0 until queue.size) startAt(i) }
+
+    fun removeAt(i: Int) {
+        if (i !in 0 until queue.size || i == index) return
+        queue.removeAt(i)
+        if (i < index) index--
+    }
+
+    fun skipAd() {
+        if (adLeft > 0f) {
+            adLeft = 0f
+            engine.setPlaying(playing)
+        }
+    }
+
+    // Chamado a cada 250 ms pela tela principal.
+    fun tick(dt: Float) {
+        if (adLeft > 0f) {
+            adLeft -= dt
+            if (adLeft <= 0f) { adLeft = 0f; engine.setPlaying(playing) }
+            return
+        }
+        if (!playing) return
+        pos = engine.positionSec()
+        val t = current ?: return
+        if (!t.live && pos >= t.dur) next(true)
+    }
+
+    fun release() = engine.release()
+}

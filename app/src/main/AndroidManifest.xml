@@ -1,25 +1,29 @@
-<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <!--
-      Permissões: só o que o app usa de verdade.
-      - POST_NOTIFICATIONS: lembretes de contas a vencer (Android 13+ pede ao usuário).
-      O WorkManager adiciona automaticamente RECEIVE_BOOT_COMPLETED e WAKE_LOCK,
-      para os lembretes continuarem agendados depois de reiniciar o celular.
-      Sem internet na V1: os dados ficam somente no aparelho.
-    -->
+    <!-- Rede: para o app falar com o servidor / tocar por internet no futuro -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Mantém o aparelho acordado enquanto a música toca -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Notificação do player (Android 13 ou mais novo pede autorização) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Música e áudio do aparelho (escolher a música para publicar) -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- Fotos (foto de perfil e capa das músicas) -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- Dispositivos por perto: fone Bluetooth, caixa de som e carro -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <!-- Tocar música com a tela apagada ou em outro app -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <application
-        android:name=".ZmApplication"
-        android:allowBackup="true"
-        android:dataExtractionRules="@xml/data_extraction_rules"
-        android:fullBackupContent="@xml/backup_rules"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
-        android:supportsRtl="true"
-        android:theme="@style/Theme.ZereiMaisUm">
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="SONORA"
+        android:theme="@style/Theme.Sonora">
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -29,5 +33,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".PlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
     </application>
 </manifest>
