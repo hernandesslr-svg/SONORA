@@ -153,6 +153,7 @@ fun PlayerScreen(c: Ctx) {
                 }
             } else {
                 ThinSeek(
+                    tint = coverTint(t.art),
                     value = shown,
                     onChange = { dragging = true; drag = it },
                     onDone = { p.seek(drag * dur); dragging = false }
@@ -197,9 +198,19 @@ fun PlayerScreen(c: Ctx) {
     }
 }
 
+// Cor da barra de progresso: pega o tom do meio da capa e deixa mais forte (mais saturado e vivo).
+private fun coverTint(art: Int): Color {
+    val c = ARTS[((art % ARTS.size) + ARTS.size) % ARTS.size][1]
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(c.toInt(), hsv)
+    hsv[1] = (hsv[1] + 0.35f).coerceAtMost(1f)
+    hsv[2] = 1f
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
 // Barra de progresso fininha: trilho de 3dp, bolinha pequena, toca ou arrasta para mudar o ponto.
 @Composable
-private fun ThinSeek(value: Float, onChange: (Float) -> Unit, onDone: () -> Unit) {
+private fun ThinSeek(tint: Color, value: Float, onChange: (Float) -> Unit, onDone: () -> Unit) {
     var w by remember { mutableStateOf(1f) }
     val v = value.coerceIn(0f, 1f)
     Box(
@@ -219,7 +230,7 @@ private fun ThinSeek(value: Float, onChange: (Float) -> Unit, onDone: () -> Unit
         contentAlignment = Alignment.CenterStart
     ) {
         Box(modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x47FFFFFF)))
-        Box(modifier = Modifier.fillMaxWidth(v).height(3.dp).clip(RoundedCornerShape(2.dp)).background(PinkBrush))
+        Box(modifier = Modifier.fillMaxWidth(v).height(3.dp).clip(RoundedCornerShape(2.dp)).background(tint))
         Box(
             modifier = Modifier.offset { IntOffset((v * w - 6.dp.toPx()).roundToInt(), 0) }
                 .size(12.dp).clip(CircleShape).background(Color.White)
