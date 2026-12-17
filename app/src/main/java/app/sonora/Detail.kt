@@ -245,7 +245,7 @@ fun ArtistScreen(c: Ctx, id: String) {
                 CoverCard(al.art, al.title, "${al.year} · Álbum", 150, plays = playsText(al.trackIds.sumOf { tid -> Catalog.track(tid)?.let { tt -> c.app.playsOf(tt) } ?: 0 })) { c.openAlbum(al.id) }
             }
         }
-        val clips = (c.app.myPosts.toList() + Catalog.posts).filter { it.artistId == id && it.video.isNotEmpty() }
+        val clips = (c.app.myPosts.toList() + Catalog.allPosts).filter { it.artistId == id && it.video.isNotEmpty() }
         if (clips.isNotEmpty()) {
             Section("Mix")
             MixGrid(c, clips, own = false)

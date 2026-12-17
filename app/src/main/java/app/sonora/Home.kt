@@ -320,7 +320,7 @@ fun HomeScreen(c: Ctx) {
         }
 
         // Mix em alta
-        val clips = (c.app.myPosts.toList() + Catalog.posts).filter { it.video.isNotEmpty() || it.kind == "Clipe" }.sortedByDescending { c.app.clipViews[it.id] ?: 0 }.take(6)
+        val clips = (c.app.myPosts.toList() + Catalog.allPosts).filter { it.video.isNotEmpty() || it.kind == "Clipe" }.sortedByDescending { c.app.clipViews[it.id] ?: 0 }.take(6)
         if (clips.isNotEmpty()) {
             Section("Mix em alta", onAll = { c.nav.goTab(Tab.Mix) }, all = "Ver tudo")
             LazyRow(contentPadding = pad, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

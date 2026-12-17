@@ -35,6 +35,12 @@ class AppState(private val ctx: Context) {
     val myTracks = mutableStateListOf<Track>()
     val myPosts = mutableStateListOf<Post>()
     val myAlbums = mutableStateListOf<Album>()
+    // Servidor: sessão, o que já foi enviado e o que falta apagar lá.
+    var token by mutableStateOf("")
+    var uid by mutableStateOf("")
+    val synced = mutableStateListOf<String>()
+    val pendingDel = mutableStateListOf<String>()
+    private var pushing = false
     val trackPlays = mutableStateMapOf<String, Int>()
     val playedTracks = mutableStateListOf<String>()
     var lastTrack by mutableStateOf("")
@@ -64,7 +70,7 @@ class AppState(private val ctx: Context) {
     val viewedClips = mutableStateListOf<String>()
     val watchSecs = HashMap<String, Int>()
 
-    init { load() }
+    init { Remote.init(ctx); load() }
 
     private fun strings(a: JSONArray?): List<String> {
         val out = ArrayList<String>()
@@ -107,6 +113,8 @@ class AppState(private val ctx: Context) {
             val tpo = o.optJSONObject("trackPlays")
             if (tpo != null) tpo.keys().forEach { k -> trackPlays[k] = tpo.optInt(k, 0) }
             lastTrack = o.optString("lastTrack", ""); lastPos = o.optInt("lastPos", 0)
+            token = o.optString("token", ""); uid = o.optString("uid", "")
+            synced.addAll(strings(o.optJSONArray("synced"))); pendingDel.addAll(strings(o.optJSONArray("pendingDel")))
             val mp = o.optJSONArray("myPosts")
             if (mp != null) for (i in 0 until mp.length()) {
                 val p = mp.getJSONObject(i)
@@ -170,6 +178,8 @@ class AppState(private val ctx: Context) {
         trackPlays.forEach { (k, v) -> tpj.put(k, v) }
         o.put("trackPlays", tpj)
         o.put("lastTrack", lastTrack); o.put("lastPos", lastPos)
+        o.put("token", token); o.put("uid", uid)
+        o.put("synced", JSONArray(synced.toList())); o.put("pendingDel", JSONArray(pendingDel.toList()))
         val mp = JSONArray()
         myPosts.forEach { p ->
             val po = JSONObject()
@@ -221,6 +231,8 @@ class AppState(private val ctx: Context) {
         artistGenre = genre
         syncMe()
         save()
+        val tk = token
+        if (Remote.enabled && tk.isNotEmpty()) Remote.io.execute { Remote.ok("POST", "/type", tk, JSONObject().put("type", "artist").put("genre", genre).put("name", name).toString()) }
     }
 
     fun publishTrack(title: String, genre: String, explicit: Boolean, art: Int, dur: Int, file: String = "", cover: String = "", moods: List<String> = emptyList()): Track {
@@ -228,6 +240,7 @@ class AppState(private val ctx: Context) {
         myTracks.add(0, t)
         syncMe()
         save()
+        pushPending()
         return t
     }
 
@@ -246,6 +259,7 @@ class AppState(private val ctx: Context) {
         }
         trackPlays.remove(id); playedTracks.remove(id)
         if (lastTrack == id) { lastTrack = ""; lastPos = 0 }
+        queueDelete("t:" + id)
         syncMe()
         save()
     }
@@ -256,21 +270,194 @@ class AppState(private val ctx: Context) {
         myAlbums.add(0, al)
         syncMe()
         save()
+        pushPending()
         return al
     }
 
     fun updateAlbum(al: Album) {
         val i = myAlbums.indexOfFirst { it.id == al.id }
         if (i >= 0) myAlbums[i] = al
+        synced.remove("al:" + al.id)
         syncMe()
         save()
+        pushPending()
     }
 
     fun deleteAlbum(id: String) {
         myAlbums.removeAll { it.id == id }
         savedAlbums.remove(id)
+        queueDelete("a:" + id)
         syncMe()
         save()
+    }
+
+    // ───── Servidor ─────
+    private fun pingServer(path: String) {
+        val tk = token
+        if (Remote.enabled && tk.isNotEmpty()) Remote.io.execute { Remote.ok("POST", path, tk) }
+    }
+
+    private fun queueDelete(code: String) {
+        synced.remove(code.substring(2)); synced.remove("al:" + code.substring(2))
+        if (token.isNotEmpty() && Remote.enabled) {
+            if (!pendingDel.contains(code)) pendingDel.add(code)
+            pushPending()
+        }
+    }
+
+    // Entra no servidor com o mesmo e-mail e senha (se a conta ainda não existe lá, ela é criada).
+    fun serverAuth(pass: String) {
+        if (!Remote.enabled || pass.isEmpty()) return
+        val mail = email; val nm = name; val ty = accountType; val g = artistGenre
+        Remote.io.execute {
+            val r = Remote.json("POST", "/auth", "", JSONObject().put("email", mail).put("password", pass).put("name", nm).put("type", ty).put("genre", g).toString())
+            val o = try { if (r != null) JSONObject(r) else null } catch (_: Exception) { null }
+            val tk = o?.optString("token", "") ?: ""
+            val id = o?.optString("uid", "") ?: ""
+            if (tk.isNotEmpty()) Remote.onMain {
+                if (email == mail) {
+                    token = tk; uid = id
+                    save()
+                    pushPending()
+                    pullFeed()
+                }
+            }
+        }
+    }
+
+    // Manda para o servidor o que ainda não foi (músicas, álbuns, clipes) e apaga o que foi apagado aqui.
+    fun pushPending() {
+        val tk = token
+        if (!Remote.enabled || tk.isEmpty() || pushing) return
+        val tracks = myTracks.filter { it.id !in synced && it.file.isNotEmpty() && !it.file.startsWith("http") }
+        val albums = myAlbums.filter { ("al:" + it.id) !in synced }
+        val posts = myPosts.filter { it.id !in synced && it.video.isNotEmpty() && !it.video.startsWith("http") }
+        val dels = pendingDel.toList()
+        if (tracks.isEmpty() && albums.isEmpty() && posts.isEmpty() && dels.isEmpty()) return
+        pushing = true
+        Remote.io.execute {
+            try {
+                for (code in dels) {
+                    val path = when (code.substring(0, 2)) { "t:" -> "/tracks/"; "a:" -> "/albums/"; else -> "/posts/" } + code.substring(2)
+                    if (Remote.ok("DELETE", path, tk)) Remote.onMain { pendingDel.remove(code); save() }
+                }
+                for (t in tracks) {
+                    val ak = Remote.upload(tk, "audio", java.io.File(t.file)) ?: continue
+                    val ck = if (t.cover.isNotEmpty()) (Remote.upload(tk, "image", java.io.File(t.cover)) ?: "") else ""
+                    val b = JSONObject().put("id", t.id).put("title", t.title).put("genre", t.genre).put("explicit", t.explicit).put("art", t.art)
+                        .put("dur", t.dur).put("moods", JSONArray(t.moods)).put("audio_key", ak).put("cover_key", ck)
+                    if (Remote.ok("POST", "/tracks", tk, b.toString())) Remote.onMain { if (t.id !in synced) synced.add(t.id); save() }
+                }
+                for (al in albums) {
+                    val ck = if (al.cover.isNotEmpty()) (Remote.upload(tk, "image", java.io.File(al.cover)) ?: "") else ""
+                    val b = JSONObject().put("id", al.id).put("title", al.title).put("year", al.year).put("genre", al.genre).put("art", al.art)
+                        .put("cover_key", ck).put("track_ids", JSONArray(al.trackIds))
+                    if (Remote.ok("POST", "/albums", tk, b.toString())) Remote.onMain { if (("al:" + al.id) !in synced) synced.add("al:" + al.id); save() }
+                }
+                for (p in posts) {
+                    val vk = Remote.upload(tk, "video", java.io.File(p.video)) ?: continue
+                    val b = JSONObject().put("id", p.id).put("kind", p.kind).put("text", p.text).put("video_key", vk)
+                    if (Remote.ok("POST", "/posts", tk, b.toString())) Remote.onMain { if (p.id !in synced) synced.add(p.id); save() }
+                }
+            } finally {
+                Remote.onMain { pushing = false }
+            }
+        }
+    }
+
+    // Busca o que todo mundo publicou (público, não precisa de login no servidor).
+    fun pullFeed() {
+        if (!Remote.enabled) return
+        val me = uid
+        val gone = pendingDel.toList()
+        Remote.io.execute {
+            val txt = Remote.json("GET", "/feed", "", null) ?: return@execute
+            val o = try { JSONObject(txt) } catch (_: Exception) { return@execute }
+            val covers = HashMap<String, String>()
+            fun cover(key: String): String {
+                if (key.isEmpty()) return ""
+                return covers.getOrPut(key) { Remote.ensureLocal(Remote.fileUrl(key)) ?: "" }
+            }
+            class RT(val id: String, val uid: String, val title: String, val genre: String, val explicit: Boolean, val art: Int, val dur: Int, val moods: List<String>, val url: String, val cover: String, val plays: Int)
+            class RA(val id: String, val uid: String, val title: String, val year: Int, val genre: String, val art: Int, val cover: String, val ids: List<String>)
+            class RP(val id: String, val uid: String, val kind: String, val text: String, val url: String, val views: Int, val created: Long)
+            val tl = ArrayList<RT>(); val al = ArrayList<RA>(); val pl = ArrayList<RP>()
+            val ar = o.optJSONArray("artists"); val ta = o.optJSONArray("tracks"); val aa = o.optJSONArray("albums"); val pa = o.optJSONArray("posts")
+            if (ta != null) for (i in 0 until ta.length()) {
+                val t = ta.getJSONObject(i)
+                tl.add(RT(t.getString("id"), t.optString("uid"), t.optString("title"), t.optString("genre"), t.optInt("explicit") == 1, t.optInt("art"), t.optInt("dur"),
+                    try { strings(JSONArray(t.optString("moods", "[]"))) } catch (_: Exception) { emptyList() },
+                    Remote.fileUrl(t.getString("audio_key")), cover(t.optString("cover_key")), t.optInt("plays")))
+            }
+            if (aa != null) for (i in 0 until aa.length()) {
+                val a = aa.getJSONObject(i)
+                al.add(RA(a.getString("id"), a.optString("uid"), a.optString("title"), a.optInt("year", 2026), a.optString("genre"), a.optInt("art"), cover(a.optString("cover_key")),
+                    try { strings(JSONArray(a.optString("track_ids", "[]"))) } catch (_: Exception) { emptyList() }))
+            }
+            if (pa != null) for (i in 0 until pa.length()) {
+                val p = pa.getJSONObject(i)
+                if (p.optString("video_key").isEmpty()) continue
+                pl.add(RP(p.getString("id"), p.optString("uid"), p.optString("kind"), p.optString("text"), Remote.fileUrl(p.getString("video_key")), p.optInt("views"), p.optLong("created")))
+            }
+            val artists = ArrayList<Artist>()
+            if (ar != null) for (i in 0 until ar.length()) {
+                val a = ar.getJSONObject(i)
+                val u = a.optString("uid")
+                if (u == me) continue
+                artists.add(Artist("r_" + u, a.optString("name"), a.optString("genre", "Pop"), (u.hashCode() and 0x7fffffff) % ARTS.size, "Artista no SONORA.", "0"))
+            }
+            Remote.onMain {
+                // O que é meu e não está neste aparelho (outro celular, app reinstalado) volta para cá.
+                var changed = false
+                for (t in tl) if (t.uid == me && me.isNotEmpty()) {
+                    if (("t:" + t.id) in gone) continue
+                    if (myTracks.none { it.id == t.id }) {
+                        val art = if (t.cover.isNotEmpty()) CoverStore.artFor(t.cover) else t.art
+                        myTracks.add(Track(t.id, t.title, "me", "", art, t.dur, t.genre, (t.title.hashCode() and 0x7fffffff) % 997, explicit = t.explicit, file = t.url, cover = t.cover, moods = t.moods))
+                        if (t.id !in synced) synced.add(t.id)
+                        changed = true
+                    }
+                    if (t.plays > (trackPlays[t.id] ?: 0)) trackPlays[t.id] = t.plays
+                }
+                for (a in al) if (a.uid == me && me.isNotEmpty()) {
+                    if (("a:" + a.id) in gone) continue
+                    if (myAlbums.none { it.id == a.id }) {
+                        val art = if (a.cover.isNotEmpty()) CoverStore.artFor(a.cover) else a.art
+                        myAlbums.add(Album(a.id, a.title, "me", art, a.year, a.ids, a.cover, a.genre))
+                        if (("al:" + a.id) !in synced) synced.add("al:" + a.id)
+                        changed = true
+                    }
+                }
+                for (p in pl) if (p.uid == me && me.isNotEmpty()) {
+                    if (("p:" + p.id) in gone) continue
+                    if (myPosts.none { it.id == p.id }) {
+                        myPosts.add(Post(p.id, "me", p.kind, p.text, agoText(p.created), 0, 0, null, 0, p.url))
+                        if (p.id !in synced) synced.add(p.id)
+                        changed = true
+                    }
+                    if (p.views > (clipViews[p.id] ?: 0)) clipViews[p.id] = p.views
+                }
+                // O que é dos outros.
+                Catalog.remoteArtists.clear(); Catalog.remoteArtists.addAll(artists)
+                Catalog.remoteTracks.clear()
+                for (t in tl) if (t.uid != me) {
+                    val art = if (t.cover.isNotEmpty()) CoverStore.artFor(t.cover) else t.art
+                    val mine = if (t.id in playedTracks) 1 else 0
+                    Catalog.remoteTracks.add(Track(t.id, t.title, "r_" + t.uid, "", art, t.dur, t.genre, (t.title.hashCode() and 0x7fffffff) % 997, plays = (t.plays - mine).coerceAtLeast(0), explicit = t.explicit, file = t.url, cover = t.cover, moods = t.moods))
+                }
+                Catalog.remoteAlbums.clear()
+                for (a in al) if (a.uid != me) {
+                    val art = if (a.cover.isNotEmpty()) CoverStore.artFor(a.cover) else a.art
+                    Catalog.remoteAlbums.add(Album(a.id, a.title, "r_" + a.uid, art, a.year, a.ids, a.cover, a.genre))
+                }
+                Catalog.remotePosts.clear()
+                for (p in pl) if (p.uid != me) {
+                    Catalog.remotePosts.add(Post(p.id, "r_" + p.uid, p.kind, p.text, agoText(p.created), 0, 0, null, 0, p.url))
+                    if (p.views > (clipViews[p.id] ?: 0)) clipViews[p.id] = p.views
+                }
+                if (changed) { syncMe(); save() }
+            }
+        }
     }
 
     fun playsOf(t: Track): Int = t.plays + (trackPlays[t.id] ?: 0)
@@ -281,22 +468,24 @@ class AppState(private val ctx: Context) {
         playedTracks.add(id)
         trackPlays[id] = (trackPlays[id] ?: 0) + 1
         save()
+        pingServer("/play/$id")
     }
 
     fun publishPost(kind: String, text: String, trackId: String?, video: String = "") {
         myPosts.add(0, Post("mp" + System.currentTimeMillis(), "me", kind, text, "Agora", 0, 0, trackId, 0, video))
         save()
+        pushPending()
     }
 
-    fun removePost(id: String) { myPosts.removeAll { it.id == id }; clipViews.remove(id); viewedClips.remove(id); watchSecs.remove(id); save() }
+    fun removePost(id: String) { myPosts.removeAll { it.id == id }; clipViews.remove(id); viewedClips.remove(id); watchSecs.remove(id); queueDelete("p:" + id); save() }
     // Uma visualização por usuário, só depois de 1 minuto assistido.
-    fun addView(id: String) { if (viewedClips.contains(id)) return; viewedClips.add(id); clipViews[id] = (clipViews[id] ?: 0) + 1; save() }
+    fun addView(id: String) { if (viewedClips.contains(id)) return; viewedClips.add(id); clipViews[id] = (clipViews[id] ?: 0) + 1; save(); pingServer("/view/$id") }
 
     fun reset() {
         artistGenre = "Pop"; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
         premium = false; plan = "Mensal"; quality = "Normal"; unread = 3
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
-        followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0
+        followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0; token = ""; uid = ""; synced.clear(); pendingDel.clear()
         followed.addAll(listOf("luna", "rafa"))
         liked.addAll(listOf("t0", "t28", "t24"))
         save()
@@ -315,7 +504,8 @@ class AppState(private val ctx: Context) {
         accountType = ""; artistGenre = "Pop"; gender = "o"; about = ""; photo = ""; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
         name = "João"; premium = false; hadPremium = false; plan = "Mensal"; quality = "Normal"; unread = 3
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
-        followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0
+        followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0; token = ""; uid = ""; synced.clear(); pendingDel.clear()
+        Catalog.remoteArtists.clear(); Catalog.remoteTracks.clear(); Catalog.remoteAlbums.clear(); Catalog.remotePosts.clear()
     }
 
     // Cria a conta e já entra. Devolve a mensagem de erro, ou null se deu certo.
@@ -333,6 +523,7 @@ class AppState(private val ctx: Context) {
         liked.addAll(listOf("t0", "t28", "t24"))
         syncMe()
         save()
+        serverAuth(pass)
         return null
     }
 
@@ -370,6 +561,7 @@ class AppState(private val ctx: Context) {
         email = e
         load()
         syncMe()
+        serverAuth(pass)
         return null
     }
 
@@ -427,6 +619,7 @@ class Player(private val app: AppState) {
     var adLeft by mutableStateOf(0f)
     private var changes = 0
     private var listened = 0f
+    private var waitingFile = false
     private var listenedId = ""
     private val engine = AudioEngine()
 
@@ -450,7 +643,27 @@ class Player(private val app: AppState) {
         index = i
         pos = 0f
         val t = current ?: return
-        engine.load(t.seed, 0f, t.file)
+        waitingFile = false
+        val f0 = t.file
+        if (f0.startsWith("http")) {
+            val local = Remote.cachedPath(f0)
+            if (local != null) engine.load(t.seed, 0f, local)
+            else {
+                // Música de outro usuário: baixa para o aparelho e só então toca.
+                waitingFile = true
+                engine.load(t.seed, 0f, "")
+                Remote.io.execute {
+                    val p = Remote.ensureLocal(f0)
+                    Remote.onMain {
+                        if (current?.id == t.id) {
+                            waitingFile = false
+                            if (p != null) { engine.load(t.seed, 0f, p); engine.setPlaying(playing && adLeft <= 0f) }
+                            else { playing = false; engine.setPlaying(false) }
+                        }
+                    }
+                }
+            }
+        } else engine.load(t.seed, 0f, f0)
         if (!t.live) { app.lastTrack = t.id; app.lastPos = 0; app.addRecent(t.id) }
         changes++
         if (!app.premium && !t.live && changes % 4 == 0) {
@@ -462,6 +675,7 @@ class Player(private val app: AppState) {
             playing = true
             engine.setPlaying(true)
         }
+        if (waitingFile) engine.setPlaying(false)
     }
 
     // Tira da fila uma música que foi apagada.
@@ -486,7 +700,7 @@ class Player(private val app: AppState) {
     fun toggle() {
         if (current == null) return
         playing = !playing
-        engine.setPlaying(playing && adLeft <= 0f)
+        engine.setPlaying(playing && adLeft <= 0f && !waitingFile)
         if (!playing) app.save()
     }
 
@@ -535,6 +749,7 @@ class Player(private val app: AppState) {
     fun preload(id: String) {
         val t = Catalog.track(id) ?: return
         if (queue.isNotEmpty()) return
+        if (t.file.startsWith("http")) return
         queue.add(id)
         index = 0
         pos = 0f

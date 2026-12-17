@@ -1,0 +1,13 @@
+name = "sonora-api"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "sonora"
+database_id = "c65e2627-7b05-4f47-9646-285f09cea387"
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "sonora-files"

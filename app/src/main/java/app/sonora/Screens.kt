@@ -56,8 +56,22 @@ object ClipFocus {
     val active: String? get() = cand.minByOrNull { it.value }?.key
 }
 
+// Clipe de outro usuário vem do servidor: baixa para o aparelho antes de tocar.
 @Composable
 private fun ClipView(c: Ctx, postId: String, path: String) {
+    if (!path.startsWith("http")) { ClipViewLocal(c, postId, path); return }
+    val local by androidx.compose.runtime.produceState<String?>(Remote.cachedPath(path), path) {
+        if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Remote.ensureLocal(path) }
+    }
+    val l = local
+    if (l != null) ClipViewLocal(c, postId, l)
+    else Box(modifier = Modifier.padding(horizontal = 10.dp).fillMaxWidth().aspectRatio(CLIP_RATIO).clip(RoundedCornerShape(12.dp)).background(Color(0xFF17151C)), contentAlignment = Alignment.Center) {
+        T("Carregando clipe…", 14f, false, S.MU)
+    }
+}
+
+@Composable
+private fun ClipViewLocal(c: Ctx, postId: String, path: String) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val uri = remember(path) { android.net.Uri.fromFile(java.io.File(path)) }
     val info by androidx.compose.runtime.produceState<ClipInfo?>(null, path) {
@@ -264,7 +278,7 @@ private fun PostCard(c: Ctx, p: Post) {
 @Composable
 fun MixScreen(c: Ctx) {
     var tab by remember { mutableStateOf("Para você") }
-    val all = (c.app.myPosts.toList() + Catalog.posts).filter { it.video.isNotEmpty() }
+    val all = (c.app.myPosts.toList() + Catalog.allPosts).filter { it.video.isNotEmpty() }
     val list = when (tab) {
         "Seguindo" -> all.filter { c.app.followed.contains(it.artistId) }
         else -> all
@@ -381,7 +395,7 @@ fun LibraryScreen(c: Ctx) {
             Box(modifier = Modifier.clip(CircleShape).clickable { grid = !grid }.padding(4.dp)) { Ic(if (grid) Ico.Queue else Ico.Grid, 26.dp, S.TX) }
         }
         if (tab == "Salvos") {
-            val saved = c.app.savedPosts.toList().mapNotNull { id -> (c.app.myPosts + Catalog.posts).firstOrNull { it.id == id } }
+            val saved = c.app.savedPosts.toList().mapNotNull { id -> (c.app.myPosts + Catalog.allPosts).firstOrNull { it.id == id } }
             if (saved.isEmpty()) {
                 T("Salve publicações do Mix (ícone de marcador) e elas aparecem aqui.", 16f, false, S.MU, Modifier.padding(24.dp), center = true)
             }

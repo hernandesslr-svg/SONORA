@@ -447,7 +447,7 @@ private fun MyPostMenu(c: Ctx, postId: String) {
 
 @Composable
 private fun PostMenu(c: Ctx, postId: String) {
-    val p = Catalog.posts.firstOrNull { it.id == postId } ?: return
+    val p = Catalog.allPosts.firstOrNull { it.id == postId } ?: return
     val artist = Catalog.artist(p.artistId) ?: return
     val following = c.app.followed.contains(artist.id)
     BottomSheet(onDismiss = { c.close() }) {

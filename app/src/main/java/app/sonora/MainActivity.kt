@@ -63,6 +63,14 @@ fun SonoraApp(app: AppState, player: Player) {
 
     // Deixa uma música pronta no mini player (sem tocar).
     LaunchedEffect(Unit) { player.preload(app.lastTrack.ifEmpty { app.recents.firstOrNull() ?: "t28" }) }
+    // Servidor: manda o que falta e busca o que os outros publicaram (a cada minuto).
+    LaunchedEffect(app.email) {
+        while (app.loggedIn) {
+            app.pushPending()
+            app.pullFeed()
+            kotlinx.coroutines.delay(60_000)
+        }
+    }
     // Pede as autorizações do app logo na primeira vez que a pessoa entra.
     val permLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()

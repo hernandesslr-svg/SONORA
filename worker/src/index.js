@@ -1,0 +1,204 @@
+// SONORA API: contas, músicas, álbuns e clipes compartilhados entre todos os usuários.
+// Banco: D1 (binding DB). Arquivos de áudio, vídeo e capa: R2 (binding FILES).
+
+const enc = new TextEncoder();
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization,content-type", "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS" };
+const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", ...CORS } });
+const fail = (m, s = 400) => json({ error: m }, s);
+
+const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+const unhex = (h) => new Uint8Array(h.match(/../g).map((x) => parseInt(x, 16)));
+const rand = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
+
+async function hashPass(pass, saltHex) {
+  const key = await crypto.subtle.importKey("raw", enc.encode(pass), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: unhex(saltHex), iterations: 100000 }, key, 256);
+  return hex(bits);
+}
+async function uidOf(email) {
+  return hex(await crypto.subtle.digest("SHA-256", enc.encode("sonora:" + email))).slice(0, 16);
+}
+const okEmail = (e) => typeof e === "string" && e.length <= 120 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
+const clip = (s, n) => String(s ?? "").slice(0, n);
+const safeKey = (k) => /^(audio|video|image)\/[a-f0-9]{16}\/[a-f0-9-]{36}\.[a-z0-9]{1,5}$/.test(k);
+
+async function authed(req, env) {
+  const h = req.headers.get("authorization") || "";
+  const t = h.startsWith("Bearer ") ? h.slice(7) : "";
+  if (!t) return null;
+  const s = await env.DB.prepare("SELECT s.email, a.uid FROM sessions s JOIN accounts a ON a.email = s.email WHERE s.token = ?").bind(t).first();
+  return s || null;
+}
+
+async function dropFiles(env, keys) {
+  for (const k of keys) if (k && safeKey(k)) { try { await env.FILES.delete(k); } catch (_) {} }
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    const path = url.pathname;
+    const m = req.method;
+    if (m === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+
+    try {
+      // ── login ou cadastro (se a conta ainda não existe no servidor, cria) ──
+      if (path === "/auth" && m === "POST") {
+        const b = await req.json();
+        const email = clip(b.email, 120).trim().toLowerCase();
+        const pass = clip(b.password, 200);
+        if (!okEmail(email) || pass.length < 4) return fail("dados inválidos");
+        let acc = await env.DB.prepare("SELECT * FROM accounts WHERE email = ?").bind(email).first();
+        if (!acc) {
+          const salt = rand(16);
+          const uid = await uidOf(email);
+          await env.DB.prepare("INSERT INTO accounts (email, name, salt, hash, type, genre, created, uid) VALUES (?,?,?,?,?,?,?,?)")
+            .bind(email, clip(b.name, 60) || email.split("@")[0], salt, await hashPass(pass, salt), b.type === "artist" ? "artist" : "user", clip(b.genre, 20) || "Pop", Date.now(), uid).run();
+          acc = { email, uid };
+        } else if ((await hashPass(pass, acc.salt)) !== acc.hash) {
+          return fail("senha incorreta", 401);
+        }
+        const token = rand(32);
+        await env.DB.prepare("INSERT INTO sessions (token, email, created) VALUES (?,?,?)").bind(token, email, Date.now()).run();
+        return json({ token, uid: acc.uid });
+      }
+
+      // ── tudo que é público: o feed e os arquivos ──
+      if (path === "/feed" && m === "GET") {
+        const [artists, tracks, albums, posts] = await Promise.all([
+          env.DB.prepare("SELECT uid, name, genre FROM accounts WHERE type = 'artist'").all(),
+          env.DB.prepare("SELECT t.id, a.uid, t.title, t.genre, t.explicit, t.art, t.dur, t.moods, t.audio_key, t.cover_key, t.plays, t.created FROM tracks t JOIN accounts a ON a.email = t.owner ORDER BY t.created DESC LIMIT 500").all(),
+          env.DB.prepare("SELECT l.id, a.uid, l.title, l.year, l.genre, l.art, l.cover_key, l.track_ids, l.created FROM albums l JOIN accounts a ON a.email = l.owner ORDER BY l.created DESC LIMIT 200").all(),
+          env.DB.prepare("SELECT p.id, a.uid, p.kind, p.text, p.video_key, p.views, p.created FROM posts p JOIN accounts a ON a.email = p.owner ORDER BY p.created DESC LIMIT 300").all(),
+        ]);
+        return json({ artists: artists.results, tracks: tracks.results, albums: albums.results, posts: posts.results });
+      }
+
+      if (path.startsWith("/file/") && (m === "GET" || m === "HEAD")) {
+        const key = decodeURIComponent(path.slice(6));
+        if (!safeKey(key)) return fail("não encontrado", 404);
+        const range = req.headers.get("range");
+        let obj;
+        if (range) {
+          const r = /bytes=(\d*)-(\d*)/.exec(range);
+          if (r) {
+            const head = await env.FILES.head(key);
+            if (!head) return fail("não encontrado", 404);
+            const size = head.size;
+            let start = r[1] === "" ? Math.max(0, size - parseInt(r[2], 10)) : parseInt(r[1], 10);
+            let end = r[1] === "" || r[2] === "" ? size - 1 : Math.min(parseInt(r[2], 10), size - 1);
+            if (start > end || start >= size) return new Response(null, { status: 416, headers: { "content-range": `bytes */${size}`, ...CORS } });
+            obj = await env.FILES.get(key, { range: { offset: start, length: end - start + 1 } });
+            return new Response(obj.body, { status: 206, headers: { "content-type": head.httpMetadata?.contentType || "application/octet-stream", "content-range": `bytes ${start}-${end}/${size}`, "content-length": String(end - start + 1), "accept-ranges": "bytes", "cache-control": "public, max-age=86400", ...CORS } });
+          }
+        }
+        obj = await env.FILES.get(key);
+        if (!obj) return fail("não encontrado", 404);
+        return new Response(m === "HEAD" ? null : obj.body, { headers: { "content-type": obj.httpMetadata?.contentType || "application/octet-stream", "content-length": String(obj.size), "accept-ranges": "bytes", "cache-control": "public, max-age=86400", ...CORS } });
+      }
+
+      // ── daqui pra baixo precisa estar logado ──
+      const me = await authed(req, env);
+      if (!me) return fail("faça login", 401);
+
+      if (path === "/type" && m === "POST") {
+        const b = await req.json();
+        await env.DB.prepare("UPDATE accounts SET type = ?, genre = ?, name = COALESCE(NULLIF(?, ''), name) WHERE email = ?")
+          .bind(b.type === "artist" ? "artist" : "user", clip(b.genre, 20) || "Pop", clip(b.name, 60), me.email).run();
+        return json({ ok: true });
+      }
+
+      if (path === "/upload" && m === "PUT") {
+        const kind = url.searchParams.get("kind");
+        const ext = (url.searchParams.get("ext") || "bin").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "bin";
+        if (!["audio", "video", "image"].includes(kind)) return fail("tipo inválido");
+        const len = parseInt(req.headers.get("content-length") || "0", 10);
+        if (!len || len > 150 * 1024 * 1024) return fail("arquivo grande demais (máximo 150 MB)", 413);
+        const key = `${kind}/${me.uid}/${crypto.randomUUID()}.${ext}`;
+        await env.FILES.put(key, req.body, { httpMetadata: { contentType: req.headers.get("content-type") || "application/octet-stream" } });
+        return json({ key });
+      }
+
+      if (path === "/tracks" && m === "POST") {
+        const b = await req.json();
+        const id = clip(b.id, 40);
+        if (!id || !safeKey(b.audio_key) || !b.audio_key.includes("/" + me.uid + "/")) return fail("dados inválidos");
+        if (b.cover_key && (!safeKey(b.cover_key) || !b.cover_key.includes("/" + me.uid + "/"))) return fail("capa inválida");
+        const old = await env.DB.prepare("SELECT owner FROM tracks WHERE id = ?").bind(id).first();
+        if (old && old.owner !== me.email) return fail("proibido", 403);
+        await env.DB.prepare("INSERT INTO tracks (id, owner, title, genre, explicit, art, dur, moods, audio_key, cover_key, created) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title, genre=excluded.genre, explicit=excluded.explicit, moods=excluded.moods")
+          .bind(id, me.email, clip(b.title, 120), clip(b.genre, 20), b.explicit ? 1 : 0, b.art | 0, b.dur | 0, JSON.stringify(Array.isArray(b.moods) ? b.moods.slice(0, 3).map((x) => clip(x, 12)) : []), b.audio_key, b.cover_key || "", Date.now()).run();
+        return json({ ok: true });
+      }
+      if (path.startsWith("/tracks/") && m === "DELETE") {
+        const id = decodeURIComponent(path.slice(8));
+        const t = await env.DB.prepare("SELECT owner, audio_key, cover_key FROM tracks WHERE id = ?").bind(id).first();
+        if (!t) return json({ ok: true });
+        if (t.owner !== me.email) return fail("proibido", 403);
+        await env.DB.batch([env.DB.prepare("DELETE FROM tracks WHERE id = ?").bind(id), env.DB.prepare("DELETE FROM plays WHERE track_id = ?").bind(id)]);
+        await dropFiles(env, [t.audio_key, t.cover_key]);
+        return json({ ok: true });
+      }
+
+      if ((path === "/albums" && m === "POST") || (path.startsWith("/albums/") && m === "PUT")) {
+        const b = await req.json();
+        const id = clip(b.id, 40);
+        if (!id) return fail("dados inválidos");
+        if (b.cover_key && (!safeKey(b.cover_key) || !b.cover_key.includes("/" + me.uid + "/"))) return fail("capa inválida");
+        const old = await env.DB.prepare("SELECT owner FROM albums WHERE id = ?").bind(id).first();
+        if (old && old.owner !== me.email) return fail("proibido", 403);
+        const ids = Array.isArray(b.track_ids) ? b.track_ids.slice(0, 100).map((x) => clip(x, 40)) : [];
+        await env.DB.prepare("INSERT INTO albums (id, owner, title, year, genre, art, cover_key, track_ids, created) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title, year=excluded.year, art=excluded.art, cover_key=excluded.cover_key, track_ids=excluded.track_ids")
+          .bind(id, me.email, clip(b.title, 120), b.year | 0, clip(b.genre, 20), b.art | 0, b.cover_key || "", JSON.stringify(ids), Date.now()).run();
+        return json({ ok: true });
+      }
+      if (path.startsWith("/albums/") && m === "DELETE") {
+        const id = decodeURIComponent(path.slice(8));
+        const a = await env.DB.prepare("SELECT owner, cover_key FROM albums WHERE id = ?").bind(id).first();
+        if (!a) return json({ ok: true });
+        if (a.owner !== me.email) return fail("proibido", 403);
+        await env.DB.prepare("DELETE FROM albums WHERE id = ?").bind(id).run();
+        await dropFiles(env, [a.cover_key]);
+        return json({ ok: true });
+      }
+
+      if (path === "/posts" && m === "POST") {
+        const b = await req.json();
+        const id = clip(b.id, 40);
+        if (!id || (b.video_key && (!safeKey(b.video_key) || !b.video_key.includes("/" + me.uid + "/")))) return fail("dados inválidos");
+        const old = await env.DB.prepare("SELECT owner FROM posts WHERE id = ?").bind(id).first();
+        if (old && old.owner !== me.email) return fail("proibido", 403);
+        await env.DB.prepare("INSERT OR IGNORE INTO posts (id, owner, kind, text, video_key, created) VALUES (?,?,?,?,?,?)")
+          .bind(id, me.email, clip(b.kind, 20) || "Clipe", clip(b.text, 500), b.video_key || "", Date.now()).run();
+        return json({ ok: true });
+      }
+      if (path.startsWith("/posts/") && m === "DELETE") {
+        const id = decodeURIComponent(path.slice(7));
+        const p = await env.DB.prepare("SELECT owner, video_key FROM posts WHERE id = ?").bind(id).first();
+        if (!p) return json({ ok: true });
+        if (p.owner !== me.email) return fail("proibido", 403);
+        await env.DB.batch([env.DB.prepare("DELETE FROM posts WHERE id = ?").bind(id), env.DB.prepare("DELETE FROM clip_views WHERE post_id = ?").bind(id)]);
+        await dropFiles(env, [p.video_key]);
+        return json({ ok: true });
+      }
+
+      // ── 1 play / 1 visualização por pessoa ──
+      if (path.startsWith("/play/") && m === "POST") {
+        const id = decodeURIComponent(path.slice(6));
+        const r = await env.DB.prepare("INSERT OR IGNORE INTO plays (track_id, email) SELECT id, ? FROM tracks WHERE id = ?").bind(me.email, id).run();
+        if (r.meta.changes > 0) await env.DB.prepare("UPDATE tracks SET plays = plays + 1 WHERE id = ?").bind(id).run();
+        return json({ ok: true });
+      }
+      if (path.startsWith("/view/") && m === "POST") {
+        const id = decodeURIComponent(path.slice(6));
+        const r = await env.DB.prepare("INSERT OR IGNORE INTO clip_views (post_id, email) SELECT id, ? FROM posts WHERE id = ?").bind(me.email, id).run();
+        if (r.meta.changes > 0) await env.DB.prepare("UPDATE posts SET views = views + 1 WHERE id = ?").bind(id).run();
+        return json({ ok: true });
+      }
+
+      return fail("não encontrado", 404);
+    } catch (e) {
+      return fail("erro no servidor", 500);
+    }
+  },
+};

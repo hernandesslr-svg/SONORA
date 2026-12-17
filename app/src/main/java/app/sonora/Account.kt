@@ -297,7 +297,7 @@ private fun MixCard(c: Ctx, p: Post, own: Boolean, modifier: Modifier) {
         value = withContext(Dispatchers.IO) {
             try {
                 val r = MediaMetadataRetriever()
-                r.setDataSource(p.video)
+                if (p.video.startsWith("http")) r.setDataSource(p.video, HashMap<String, String>()) else r.setDataSource(p.video)
                 val d = ((r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000L).toInt()
                 val f = r.getFrameAtTime(0)
                 r.release()

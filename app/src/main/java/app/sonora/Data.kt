@@ -81,20 +81,26 @@ object Catalog {
     )
 
     private val byId: Map<String, Track> = (tracks + radios).associateBy { it.id }
+    // Conteúdo de outros usuários, vindo do servidor.
+    val remoteArtists = mutableStateListOf<Artist>()
+    val remoteTracks = mutableStateListOf<Track>()
+    val remoteAlbums = mutableStateListOf<Album>()
+    val remotePosts = mutableStateListOf<Post>()
+    val allPosts: List<Post> get() = posts + remotePosts
     private val artistById = artists.associateBy { it.id }
     private val albumById = albums.associateBy { it.id }
     val extraAlbums = mutableStateListOf<Album>()
-    val allAlbums: List<Album> get() = albums + extraAlbums
+    val allAlbums: List<Album> get() = albums + extraAlbums + remoteAlbums
 
     // Conteúdo do próprio usuário artista (músicas publicadas e o perfil dele).
     val extra = mutableStateListOf<Track>()
     var me by mutableStateOf<Artist?>(null)
-    val allTracks: List<Track> get() = tracks + extra
-    val allArtists: List<Artist> get() = artists + listOfNotNull(me)
+    val allTracks: List<Track> get() = tracks + extra + remoteTracks
+    val allArtists: List<Artist> get() = artists + listOfNotNull(me) + remoteArtists
 
-    fun track(id: String): Track? = byId[id] ?: extra.firstOrNull { it.id == id }
-    fun artist(id: String): Artist? = artistById[id] ?: (if (id == "me") me else null)
-    fun album(id: String): Album? = albumById[id] ?: extraAlbums.firstOrNull { it.id == id }
+    fun track(id: String): Track? = byId[id] ?: extra.firstOrNull { it.id == id } ?: remoteTracks.firstOrNull { it.id == id }
+    fun artist(id: String): Artist? = artistById[id] ?: (if (id == "me") me else null) ?: remoteArtists.firstOrNull { it.id == id }
+    fun album(id: String): Album? = albumById[id] ?: extraAlbums.firstOrNull { it.id == id } ?: remoteAlbums.firstOrNull { it.id == id }
 
     // Momentos: a pessoa escolhe até 3 ao publicar. Músicas de exemplo usam o gênero.
     val moods = listOf("Treinar", "Relaxar", "Festa", "Focar", "Dormir", "Dirigir")

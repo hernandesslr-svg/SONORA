@@ -16,6 +16,8 @@ android {
         // O CI manda o número da execução: cada APK novo tem versionCode maior, então o Android sempre aceita como atualização.
         versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
         versionName = (project.findProperty("versionName") as String?) ?: "sonora-0.1"
+        // Endereço do servidor (o CI manda depois de publicar o Worker). Vazio = o app funciona só no aparelho.
+        buildConfigField("String", "API_URL", "\"" + ((project.findProperty("apiUrl") as String?) ?: "").trim() + "\"")
     }
 
     compileOptions {
@@ -41,7 +43,7 @@ android {
         getByName("debug") { signingConfig = signingConfigs.getByName("sonora") }
     }
 
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
 }
 
 dependencies {
