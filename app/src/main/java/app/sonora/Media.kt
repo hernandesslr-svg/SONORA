@@ -592,6 +592,7 @@ class VideoCtl(private val ctx: Context, private val uri: Uri) {
         if (prepared) try { val v = if (b) 0f else 1f; mp?.setVolume(v, v) } catch (_: Exception) { }
     }
 
+    fun dur(): Int = if (prepared) try { mp?.duration ?: 0 } catch (_: Exception) { 0 } else 0
     fun pos(): Int = if (prepared) try { mp?.currentPosition ?: 0 } catch (_: Exception) { 0 } else 0
 }
 

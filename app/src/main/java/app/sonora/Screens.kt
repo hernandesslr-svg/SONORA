@@ -20,6 +20,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -123,7 +129,7 @@ object ClipFocus {
 }
 
 @Composable
-private fun ClipView(c: Ctx, path: String) {
+private fun ClipView(c: Ctx, postId: String, path: String) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val uri = remember(path) { android.net.Uri.fromFile(java.io.File(path)) }
     val info by androidx.compose.runtime.produceState<ClipInfo?>(null, path) {
@@ -135,7 +141,24 @@ private fun ClipView(c: Ctx, path: String) {
     val active = ClipFocus.active == path
     val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * androidx.compose.ui.platform.LocalDensity.current.density
     androidx.compose.runtime.DisposableEffect(path) { onDispose { ClipFocus.cand.remove(path); ctl.release() } }
-    androidx.compose.runtime.LaunchedEffect(active) { if (!active) userPaused = false }
+    // Controles (pausar e barra) ficam escondidos; aparecem ao tocar na tela.
+    var ui by remember(path) { mutableStateOf(false) }
+    var tapKey by remember(path) { mutableStateOf(0) }
+    var dragging by remember(path) { mutableStateOf(false) }
+    var pos by remember(path) { mutableStateOf(0) }
+    var dur by remember(path) { mutableStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(active) {
+        if (!active) { userPaused = false; ui = false } else c.app.addView(postId)
+    }
+    androidx.compose.runtime.LaunchedEffect(ui, tapKey, dragging) {
+        if (ui && !dragging) { kotlinx.coroutines.delay(3000); ui = false }
+    }
+    androidx.compose.runtime.LaunchedEffect(active, ui) {
+        while (active && ui) {
+            if (!dragging) { pos = ctl.pos(); dur = ctl.dur() }
+            kotlinx.coroutines.delay(120)
+        }
+    }
     // Saiu do app (home, outro app, tela apagada): o clipe para. Voltou: continua.
     var inBg by remember(path) { mutableStateOf(false) }
     androidx.compose.runtime.DisposableEffect(path) {
@@ -166,12 +189,57 @@ private fun ClipView(c: Ctx, path: String) {
     val overlay: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
         Box(
             modifier = Modifier.fillMaxSize().clickable {
-                if (active) userPaused = !userPaused else ClipFocus.cand[path] = -1f
-            },
-            contentAlignment = Alignment.Center
-        ) { if (!playing) PlayBadge(56.dp) }
+                if (active) { ui = true; tapKey++ } else ClipFocus.cand[path] = -1f
+            }
+        )
+        if (!playing || ui) Box(
+            modifier = Modifier.align(Alignment.Center).clip(CircleShape).clickable {
+                if (active) { userPaused = !userPaused; tapKey++ } else ClipFocus.cand[path] = -1f
+            }
+        ) { PlayBadge(56.dp, pause = playing) }
+        if (active && ui) {
+            val frac = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
+            var w by remember { mutableStateOf(0) }
+            val dens = androidx.compose.ui.platform.LocalDensity.current.density
+            val seekTo: (Float) -> Unit = { x ->
+                if (w > 0 && dur > 0) {
+                    pos = ((x / w).coerceIn(0f, 1f) * dur).toInt()
+                    ctl.seek(pos)
+                }
+            }
+            Row(
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                        .onSizeChanged { w = it.width }
+                        .pointerInput(Unit) { detectTapGestures { o -> seekTo(o.x); tapKey++ } }
+                        .pointerInput(Unit) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { o -> dragging = true; seekTo(o.x) },
+                                onDragEnd = { dragging = false },
+                                onDragCancel = { dragging = false },
+                                onHorizontalDrag = { ch, _ -> seekTo(ch.position.x) }
+                            )
+                        }
+                ) {
+                    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(6.dp).background(Color(0x59FFFFFF)))
+                    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(frac).height(6.dp).background(PinkBrush))
+                    Box(
+                        Modifier.align(Alignment.BottomStart)
+                            .offset { IntOffset((w * frac - 5 * dens).toInt(), 0) }
+                            .size(10.dp).clip(CircleShape).background(Color.White)
+                    )
+                }
+                Box(Modifier.height(6.dp).padding(start = 8.dp, end = 10.dp), contentAlignment = Alignment.Center) {
+                    T(mmss(dur / 1000), 10f, true, Color.White,
+                        Modifier.wrapContentHeight(Alignment.CenterVertically, unbounded = true))
+                }
+            }
+        }
         if (active) Box(
-            modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp).size(36.dp).clip(CircleShape).background(Color(0x99000000)).clickable { muted = !muted },
+            modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).size(36.dp).clip(CircleShape).background(Color(0x99000000)).clickable { muted = !muted },
             contentAlignment = Alignment.Center
         ) { Ic(if (muted) Ico.Mute else Ico.Volume, 20.dp, Color.White) }
     }
@@ -227,7 +295,7 @@ private fun PostCard(c: Ctx, p: Post) {
                 }
             }
         } else if (p.video.isNotEmpty()) {
-            ClipView(c, p.video)
+            ClipView(c, p.id, p.video)
         } else if (p.images > 0) {
             Row(modifier = Modifier.padding(horizontal = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Art(artist.art, Modifier.weight(1f).aspectRatio(0.9f), RoundedCornerShape(12.dp))
@@ -245,6 +313,12 @@ private fun PostCard(c: Ctx, p: Post) {
                 Ic(if (liked) Ico.HeartF else Ico.Heart, 26.dp, if (liked) S.RED else S.TX)
                 Spacer(Modifier.width(6.dp))
                 T(countText(p.likes + if (liked) 1 else 0), 14f, false, S.TX, maxLines = 1)
+            }
+            if (p.video.isNotEmpty()) {
+                val vw = c.app.clipViews[p.id] ?: 0
+                Ic(Ico.Eye, 20.dp, S.MU)
+                Spacer(Modifier.width(6.dp))
+                T(countText(vw) + if (vw == 1) " visualização" else " visualizações", 14f, false, S.MU, maxLines = 1)
             }
         }
     }

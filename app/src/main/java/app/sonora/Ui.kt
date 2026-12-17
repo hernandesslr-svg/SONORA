@@ -163,6 +163,7 @@ object Ico {
     val Edit: ImageVector by lazy { line("edit", "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4", 1.7f) }
     val Volume: ImageVector by lazy { line("volume", "M4 9v6h4l5 4V5L8 9H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12", 1.8f) }
     val Mute: ImageVector by lazy { line("mute", "M4 9v6h4l5 4V5L8 9H4zM17 9l5 6M22 9l-5 6", 1.8f) }
+    val Eye: ImageVector by lazy { line("eye", "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0z", 1.8f) }
     val Back: ImageVector by lazy { line("back", "M15 5l-7 7 7 7", 1.9f) }
 }
 
