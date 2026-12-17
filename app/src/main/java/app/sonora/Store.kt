@@ -319,8 +319,18 @@ class AppState(private val ctx: Context) {
 
     // Segredo usado para entrar no servidor, tirado da própria conta salva no aparelho.
     private fun serverCred(): String {
-        val o = accounts().optJSONObject(email) ?: return ""
-        if (o.optString("salt") == "google") return ""
+        val acc = accounts()
+        val o = acc.optJSONObject(email) ?: return ""
+        if (o.optString("salt") == "google") {
+            // Conta do Google não tem senha: guarda um segredo próprio, criado uma vez neste aparelho.
+            var s = o.optString("gsecret")
+            if (s.isEmpty()) {
+                s = java.util.UUID.randomUUID().toString() + java.util.UUID.randomUUID().toString()
+                o.put("gsecret", s)
+                accPrefs.edit().putString("accounts", acc.toString()).apply()
+            }
+            return "sonora-g-$s"
+        }
         val h = o.optString("hash")
         return if (h.isEmpty()) "" else "sonora-$h"
     }
@@ -581,6 +591,7 @@ class AppState(private val ctx: Context) {
             load()
             syncMe()
         }
+        autoServerLogin()
         return null
     }
 
