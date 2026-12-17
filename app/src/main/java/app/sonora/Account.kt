@@ -323,10 +323,6 @@ fun ProfileScreen(c: Ctx) {
         ProfileRow(Ico.Wave, "Qualidade do áudio", a.quality) { c.nav.open("settings") }
 
         if (a.isArtist) {
-            ProfileRow(Ico.Check, "Selo de verificado", if (a.verified) "Ativo" else "Pedir") {
-                a.verified = !a.verified; a.save()
-                c.toast(if (a.verified) "Conta verificada" else "Selo de verificado removido")
-            }
             Section("Suas músicas")
             if (a.myTracks.isEmpty()) {
                 T("Você ainda não publicou nada. Toque em Publicar para enviar a primeira música.", 15f, false, S.MU, Modifier.padding(horizontal = 24.dp, vertical = 6.dp))

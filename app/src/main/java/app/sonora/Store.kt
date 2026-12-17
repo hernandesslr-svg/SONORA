@@ -32,12 +32,11 @@ class AppState(private val ctx: Context) {
     // Tipo de conta: "" (ainda não escolheu), "user" (só ouve) ou "artist" (ouve e publica).
     var accountType by mutableStateOf("")
     var artistGenre by mutableStateOf("Pop")
-    // Selo de verificado: só vale para conta de artista.
-    var verified by mutableStateOf(false)
     val myTracks = mutableStateListOf<Track>()
     val myPosts = mutableStateListOf<Post>()
     val isArtist: Boolean get() = accountType == "artist"
-    val isVerifiedArtist: Boolean get() = isArtist && verified
+    // Selo de verificado: aparece automaticamente, só em conta de artista.
+    val isVerifiedArtist: Boolean get() = isArtist
 
     val liked = mutableStateListOf<String>()
     val recents = mutableStateListOf<String>()
@@ -77,7 +76,6 @@ class AppState(private val ctx: Context) {
             unread = o.optInt("unread", 3)
             accountType = o.optString("accountType", "")
             artistGenre = o.optString("artistGenre", "Pop")
-            verified = o.optBoolean("verified")
             val mt = o.optJSONArray("myTracks")
             if (mt != null) for (i in 0 until mt.length()) {
                 val t = mt.getJSONObject(i)
@@ -120,7 +118,6 @@ class AppState(private val ctx: Context) {
         o.put("unread", unread)
         o.put("accountType", accountType)
         o.put("artistGenre", artistGenre)
-        o.put("verified", verified)
         val mt = JSONArray()
         myTracks.forEach { t ->
             val to = JSONObject()
@@ -200,7 +197,7 @@ class AppState(private val ctx: Context) {
     fun removePost(id: String) { myPosts.removeAll { it.id == id }; save() }
 
     fun reset() {
-        artistGenre = "Pop"; verified = false; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
+        artistGenre = "Pop"; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
         premium = false; plan = "Mensal"; quality = "Normal"; unread = 3
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
         followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear()
@@ -219,7 +216,7 @@ class AppState(private val ctx: Context) {
 
     // Limpa tudo da memória (a conta atual continua guardada no aparelho).
     private fun wipe() {
-        accountType = ""; artistGenre = "Pop"; verified = false; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
+        accountType = ""; artistGenre = "Pop"; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
         name = "João"; premium = false; hadPremium = false; plan = "Mensal"; quality = "Normal"; unread = 3
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
         followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear()
