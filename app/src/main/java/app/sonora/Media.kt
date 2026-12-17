@@ -50,6 +50,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -161,21 +162,26 @@ fun GalleryPicker(video: Boolean, title: String, onClose: () -> Unit, onNext: (U
     val perm = if (Build.VERSION.SDK_INT >= 33) {
         if (video) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_MEDIA_IMAGES
     } else Manifest.permission.READ_EXTERNAL_STORAGE
-    var granted by remember { mutableStateOf(ctx.checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
+    val perms = if (Build.VERSION.SDK_INT >= 34) arrayOf(perm, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) else arrayOf(perm)
+    fun hasAccess(): Boolean = ctx.checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+        (Build.VERSION.SDK_INT >= 34 && ctx.checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+    var granted by remember { mutableStateOf(hasAccess()) }
     var denied by remember { mutableStateOf(false) }
-    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        granted = ok
-        if (!ok) denied = true
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
+        granted = hasAccess()
+        if (!granted) denied = true
     }
-    val fallback = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) onNext(uri) else onClose()
-    }
-    LaunchedEffect(Unit) { if (!granted) permLauncher.launch(perm) }
-    LaunchedEffect(denied) {
-        if (denied) {
-            val kind = if (video) ActivityResultContracts.PickVisualMedia.VideoOnly else ActivityResultContracts.PickVisualMedia.ImageOnly
-            fallback.launch(PickVisualMediaRequest(kind))
+    LaunchedEffect(Unit) { if (!granted) permLauncher.launch(perms) }
+    // Voltou das configurações: confere de novo.
+    DisposableEffect(Unit) {
+        var x: Context = ctx
+        while (x is android.content.ContextWrapper && x !is androidx.activity.ComponentActivity) x = x.baseContext
+        val lc = (x as? androidx.activity.ComponentActivity)?.lifecycle
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
+            if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME) granted = hasAccess()
         }
+        lc?.addObserver(obs)
+        onDispose { lc?.removeObserver(obs) }
     }
     var items by remember { mutableStateOf<List<GItem>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
@@ -195,6 +201,15 @@ fun GalleryPicker(video: Boolean, title: String, onClose: () -> Unit, onNext: (U
             Box(
                 modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable(enabled = on) { sel?.let { onNext(it) } }.padding(horizontal = 14.dp, vertical = 10.dp)
             ) { T("Avançar", 16f, true, if (on) Color(0xFFFF9A2E) else S.MU) }
+        }
+        if (!granted && denied) {
+            Column(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
+                T("Para escolher da galeria, o SONORA precisa de acesso às suas fotos e vídeos.", 15f, false, S.MU)
+                Spacer(Modifier.height(16.dp))
+                PinkButton("Abrir configurações", modifier = Modifier.fillMaxWidth()) {
+                    ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
+                }
+            }
         }
         if (loaded && items.isEmpty()) {
             T(if (video) "Nenhum vídeo encontrado." else "Nenhuma foto encontrada.", 15f, false, S.MU, Modifier.padding(24.dp))
