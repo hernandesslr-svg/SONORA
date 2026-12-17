@@ -405,28 +405,124 @@ private fun frameAt(ctx: Context, uri: Uri, ms: Long): ImageBitmap? {
     } catch (_: Exception) { null }
 }
 
+// Controle de um vídeo desenhado numa TextureView (aceita corte, escala e cantos redondos).
+class VideoCtl(private val ctx: Context, private val uri: Uri) {
+    private var mp: android.media.MediaPlayer? = null
+    private var prepared = false
+    private var surface: android.view.Surface? = null
+    private var want = false
+    private var startAt = 0
+    var muted = true
+    var loop = false
+
+    fun attach(st: android.graphics.SurfaceTexture) {
+        release()
+        val m = android.media.MediaPlayer()
+        mp = m
+        try {
+            val sf = android.view.Surface(st)
+            surface = sf
+            m.setDataSource(ctx, uri)
+            m.setSurface(sf)
+            m.isLooping = loop
+            m.setOnPreparedListener {
+                prepared = true
+                val v = if (muted) 0f else 1f
+                m.setVolume(v, v)
+                if (startAt > 0) m.seekTo(startAt.toLong(), android.media.MediaPlayer.SEEK_CLOSEST)
+                if (want) m.start()
+            }
+            m.setOnErrorListener { _, _, _ -> true }
+            m.prepareAsync()
+        } catch (_: Exception) { }
+    }
+
+    fun release() {
+        try { mp?.release() } catch (_: Exception) { }
+        try { surface?.release() } catch (_: Exception) { }
+        mp = null
+        surface = null
+        prepared = false
+    }
+
+    fun play() {
+        want = true
+        if (prepared) try { mp?.start() } catch (_: Exception) { }
+    }
+
+    fun pause() {
+        want = false
+        if (prepared) try { mp?.pause() } catch (_: Exception) { }
+    }
+
+    fun seek(ms: Int) {
+        startAt = ms
+        if (prepared) try { mp?.seekTo(ms.toLong(), android.media.MediaPlayer.SEEK_CLOSEST) } catch (_: Exception) { }
+    }
+
+    fun setMuted(b: Boolean) {
+        muted = b
+        if (prepared) try { val v = if (b) 0f else 1f; mp?.setVolume(v, v) } catch (_: Exception) { }
+    }
+
+    fun pos(): Int = if (prepared) try { mp?.currentPosition ?: 0 } catch (_: Exception) { 0 } else 0
+}
+
+@Composable
+fun VideoSurface(ctl: VideoCtl, modifier: Modifier = Modifier) {
+    AndroidView(
+        factory = { x ->
+            android.view.TextureView(x).apply {
+                surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
+                    override fun onSurfaceTextureAvailable(st: android.graphics.SurfaceTexture, w: Int, h: Int) { ctl.attach(st) }
+                    override fun onSurfaceTextureSizeChanged(st: android.graphics.SurfaceTexture, w: Int, h: Int) { }
+                    override fun onSurfaceTextureDestroyed(st: android.graphics.SurfaceTexture): Boolean { ctl.release(); return true }
+                    override fun onSurfaceTextureUpdated(st: android.graphics.SurfaceTexture) { }
+                }
+            }
+        },
+        modifier = modifier
+    )
+}
+
+// Proporção (largura / altura) do vídeo como aparece na tela, já com a rotação.
+fun videoRatio(ctx: Context, uri: Uri): Float {
+    return try {
+        val r = MediaMetadataRetriever()
+        r.setDataSource(ctx, uri)
+        var w = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toFloatOrNull() ?: 0f
+        var h = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toFloatOrNull() ?: 0f
+        val rot = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+        r.release()
+        if (rot == 90 || rot == 270) { val t = w; w = h; h = t }
+        if (w > 0f && h > 0f) w / h else 1.78f
+    } catch (_: Exception) { 1.78f }
+}
+
 // Toca o trecho escolhido do vídeo. Toque no vídeo ou no botão para pausar e continuar.
 @Composable
 fun ClipPlayer(uri: Uri, startMs: Long, endMs: Long, modifier: Modifier = Modifier, thumb: ImageBitmap? = null, onPos: (Long) -> Unit = {}) {
     val ctx = LocalContext.current
+    val ctl = remember(uri) { VideoCtl(ctx, uri).also { it.muted = false } }
     var started by remember(uri) { mutableStateOf(false) }
     var playing by remember(uri) { mutableStateOf(false) }
-    var vv by remember(uri) { mutableStateOf<android.widget.VideoView?>(null) }
+    val ratio by produceState(1.78f, uri) { value = withContext(Dispatchers.IO) { videoRatio(ctx, uri) } }
     val own by produceState<ImageBitmap?>(null, uri, startMs / 1000L) {
         if (thumb == null) value = withContext(Dispatchers.IO) { frameAt(ctx, uri, startMs) }
     }
     val s = rememberUpdatedState(startMs)
     val e = rememberUpdatedState(endMs)
     val cb = rememberUpdatedState(onPos)
-    LaunchedEffect(playing, vv) {
-        while (playing && vv != null) {
+    androidx.compose.runtime.DisposableEffect(uri) { onDispose { ctl.release() } }
+    LaunchedEffect(playing) {
+        if (playing) ctl.play() else ctl.pause()
+        while (playing) {
             delay(80)
-            val v = vv ?: break
-            val p = v.currentPosition.toLong()
+            val p = ctl.pos().toLong()
             cb.value(p)
             if (p >= e.value) {
-                v.pause()
-                v.seekTo(s.value.toInt())
+                ctl.pause()
+                ctl.seek(s.value.toInt())
                 playing = false
                 cb.value(s.value)
             }
@@ -434,44 +530,24 @@ fun ClipPlayer(uri: Uri, startMs: Long, endMs: Long, modifier: Modifier = Modifi
     }
     LaunchedEffect(startMs) {
         if (started && !playing) {
-            vv?.seekTo(startMs.toInt())
+            ctl.seek(startMs.toInt())
             cb.value(startMs)
-        }
+        } else if (!started) ctl.seek(startMs.toInt())
     }
-    Box(modifier = modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF17151C))) {
-        if (!started) {
-            val t = thumb ?: own
-            if (t != null) Image(bitmap = t, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-        } else {
-            AndroidView(
-                factory = { x ->
-                    android.widget.VideoView(x).apply {
-                        setVideoURI(uri)
-                        setOnPreparedListener { seekTo(s.value.toInt()); start() }
-                        setOnCompletionListener { playing = false }
-                        setOnErrorListener { _, _, _ -> playing = false; true }
-                        vv = this
-                    }
-                },
-                onRelease = { it.stopPlayback() },
-                modifier = Modifier.fillMaxSize()
-            )
-        }
+    Box(modifier = modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF17151C)), contentAlignment = Alignment.Center) {
+        val t = thumb ?: own
+        if (t != null && !playing) Image(bitmap = t, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        if (started) VideoSurface(ctl, Modifier.aspectRatio(ratio))
         Box(
             modifier = Modifier.fillMaxSize().clickable {
                 if (!started) {
                     started = true
                     playing = true
+                } else if (playing) {
+                    playing = false
                 } else {
-                    val v = vv
-                    if (playing) {
-                        v?.pause()
-                        playing = false
-                    } else {
-                        if (v != null && v.currentPosition >= e.value - 100) v.seekTo(s.value.toInt())
-                        v?.start()
-                        playing = true
-                    }
+                    if (ctl.pos() >= e.value - 100) ctl.seek(s.value.toInt())
+                    playing = true
                 }
             }
         )

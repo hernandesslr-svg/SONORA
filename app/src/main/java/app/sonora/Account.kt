@@ -372,7 +372,6 @@ fun ProfileScreen(c: Ctx) {
         }
         ProfileRow(Ico.Heart, "Músicas curtidas", "${a.liked.size}") { c.openPlaylist("liked") }
         ProfileRow(Ico.Library, "Minhas playlists", "${a.playlists.size}") { c.nav.libTab = "Playlists"; c.nav.goTab(Tab.Library) }
-        ProfileRow(Ico.Save, "Publicações salvas", "${a.savedPosts.size}") { c.nav.libTab = "Salvos"; c.nav.goTab(Tab.Library) }
         ProfileRow(Ico.Wave, "Qualidade do áudio", a.quality) { c.nav.open("settings") }
 
         if (a.isArtist) {

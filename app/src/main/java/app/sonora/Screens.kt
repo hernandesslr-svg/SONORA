@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyRow
@@ -113,18 +115,24 @@ fun HomeScreen(c: Ctx) {
 }
 
 // ───────────── Mix (publicações e clipes dos artistas) ─────────────
-// Clipe publicado pelo artista: miniatura com play; ao tocar, o vídeo toca no próprio card.
-// Se o arquivo já tem faixas pretas gravadas (vídeo vertical com o filme no meio), o card mostra só a parte com imagem.
-private class ClipInfo(val bmp: androidx.compose.ui.graphics.ImageBitmap, val x0: Float, val y0: Float, val x1: Float, val y1: Float)
+// Clipe publicado pelo artista. Toca sozinho (sem som) quando está no meio da tela; toque pausa.
+// Se o arquivo já tem faixas pretas gravadas, o card mostra só a parte com imagem.
+object ClipFocus {
+    val cand = androidx.compose.runtime.mutableStateMapOf<String, Float>()
+    val active: String? get() = cand.minByOrNull { it.value }?.key
+}
 
-private fun clipInfo(path: String): ClipInfo? {
+private class ClipInfo(val poster: androidx.compose.ui.graphics.ImageBitmap?, val ratio: Float, val x0: Float, val y0: Float, val x1: Float, val y1: Float)
+
+private fun clipInfo(ctx: android.content.Context, path: String): ClipInfo {
+    val full = ClipInfo(null, videoRatio(ctx, android.net.Uri.fromFile(java.io.File(path))), 0f, 0f, 1f, 1f)
     return try {
         val r = android.media.MediaMetadataRetriever()
         r.setDataSource(path)
         val dur = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
         var first: android.graphics.Bitmap? = null
         var x0 = 1f; var y0 = 1f; var x1 = 0f; var y1 = 0f
-        for (k in listOf(0.1f, 0.3f, 0.5f, 0.7f)) {
+        for (k in listOf(0.0f, 0.2f, 0.4f, 0.6f, 0.8f)) {
             val f = r.getFrameAtTime((dur * 1000L * k).toLong(), android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: continue
             if (first == null) first = f
             val w = 80
@@ -149,31 +157,45 @@ private fun clipInfo(path: String): ClipInfo? {
             }
         }
         r.release()
-        val fb = first ?: return null
+        val fb = first ?: return full
+        val vr = fb.width.toFloat() / fb.height
         if (x1 <= x0 || y1 <= y0 || (x1 - x0) * (y1 - y0) < 0.2f) { x0 = 0f; y0 = 0f; x1 = 1f; y1 = 1f }
         if (x0 < 0.02f) x0 = 0f
         if (y0 < 0.02f) y0 = 0f
         if (x1 > 0.98f) x1 = 1f
         if (y1 > 0.98f) y1 = 1f
-        ClipInfo(fb.asImageBitmap(), x0, y0, x1, y1)
-    } catch (_: Exception) { null }
+        ClipInfo(fb.asImageBitmap(), vr, x0, y0, x1, y1)
+    } catch (_: Exception) { full }
 }
 
 @Composable
 private fun ClipView(c: Ctx, path: String) {
-    var playing by remember(path) { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val info by androidx.compose.runtime.produceState<ClipInfo?>(null, path) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { clipInfo(path) }
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { clipInfo(ctx, path) }
+    }
+    val ctl = remember(path) { VideoCtl(ctx, android.net.Uri.fromFile(java.io.File(path))).also { it.loop = true } }
+    var userPaused by remember(path) { mutableStateOf(false) }
+    var muted by remember(path) { mutableStateOf(true) }
+    val active = ClipFocus.active == path
+    val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * androidx.compose.ui.platform.LocalDensity.current.density
+    androidx.compose.runtime.DisposableEffect(path) { onDispose { ClipFocus.cand.remove(path); ctl.release() } }
+    androidx.compose.runtime.LaunchedEffect(active) { if (!active) userPaused = false }
+    val playing = active && !userPaused
+    androidx.compose.runtime.LaunchedEffect(playing) { if (playing) ctl.play() else ctl.pause() }
+    androidx.compose.runtime.LaunchedEffect(muted) {
+        ctl.setMuted(muted)
+        if (!muted && c.player.playing) c.player.toggle()
     }
     val inf = info
-    // Proporção do YouTube (16:9) para todo clipe do Mix.
+    // Mesma proporção do YouTube (16:9) para todo clipe do Mix.
     val ratio = 16f / 9f
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = Modifier.padding(horizontal = 10.dp).fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(12.dp)).background(Color(0xFF17151C))
+            .androidx_onPositioned(path, screenH)
     ) {
         if (inf != null) {
-            val cr = (inf.x1 - inf.x0) * inf.bmp.width / ((inf.y1 - inf.y0) * inf.bmp.height)
-            // Parte com imagem do vídeo, preenchendo o quadro 1,75:1 sem esticar.
+            val cr = (inf.x1 - inf.x0) * inf.ratio / (inf.y1 - inf.y0)
             val cw = if (cr >= ratio) maxHeight * cr else maxWidth
             val ch = if (cr >= ratio) maxHeight else maxWidth / cr
             val iw = cw / (inf.x1 - inf.x0)
@@ -182,34 +204,34 @@ private fun ClipView(c: Ctx, path: String) {
                 modifier = Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(iw, ih)
                     .offset(-(iw * inf.x0) - (cw - maxWidth) / 2f, -(ih * inf.y0) - (ch - maxHeight) / 2f)
             ) {
-                if (playing) {
-                    androidx.compose.ui.viewinterop.AndroidView(
-                        factory = { ctx ->
-                            android.widget.VideoView(ctx).apply {
-                                setVideoPath(path)
-                                setOnPreparedListener { start() }
-                                setOnCompletionListener { playing = false }
-                                setOnErrorListener { _, _, _ -> playing = false; true }
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    androidx.compose.foundation.Image(
-                        bitmap = inf.bmp, contentDescription = null,
-                        contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
+                if (inf.poster != null) androidx.compose.foundation.Image(
+                    bitmap = inf.poster, contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (active) VideoSurface(ctl, Modifier.fillMaxSize())
             }
-            if (!playing) Box(
-                modifier = Modifier.fillMaxSize().clickable {
-                    if (c.player.playing) c.player.toggle()
-                    playing = true
-                },
-                contentAlignment = Alignment.Center
-            ) { PlayBadge(64.dp) }
         }
+        Box(
+            modifier = Modifier.fillMaxSize().clickable {
+                if (active) userPaused = !userPaused else ClipFocus.cand[path] = -1f
+            },
+            contentAlignment = Alignment.Center
+        ) { if (!playing) PlayBadge(56.dp) }
+        if (active) Box(
+            modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp).size(36.dp).clip(CircleShape).background(Color(0x99000000)).clickable { muted = !muted },
+            contentAlignment = Alignment.Center
+        ) { Ic(if (muted) Ico.Mute else Ico.Volume, 20.dp, Color.White) }
+    }
+}
+
+private fun Modifier.androidx_onPositioned(id: String, screenH: Float): Modifier = this.onGloballyPositioned { co ->
+    val b = co.boundsInWindow()
+    val h = b.bottom - b.top
+    if (h > 0f) {
+        val vis = (minOf(b.bottom, screenH) - maxOf(b.top, 0f)) / h
+        if (vis >= 0.6f) ClipFocus.cand[id] = kotlin.math.abs((b.top + b.bottom) / 2f - screenH / 2f)
+        else ClipFocus.cand.remove(id)
     }
 }
 
@@ -217,7 +239,6 @@ private fun ClipView(c: Ctx, path: String) {
 private fun PostCard(c: Ctx, p: Post) {
     val artist = Catalog.artist(p.artistId) ?: return
     val liked = c.app.likedPosts.contains(p.id)
-    val saved = c.app.savedPosts.contains(p.id)
     Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().clip(CardShape).background(S.CARD).border(1.dp, S.LN, CardShape)) {
         Row(modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(modifier = Modifier.clip(CircleShape).clickable { c.openArtist(artist.id) }) { Avatar(artist.art, 52.dp) }
@@ -254,7 +275,7 @@ private fun PostCard(c: Ctx, p: Post) {
                 }
             }
         }
-        // Só duas ações: curtir (coração vermelho) e salvar.
+        // Só uma ação: curtir (coração vermelho).
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(modifier = Modifier.weight(1f).clickable {
                 c.app.toggle(c.app.likedPosts, p.id)
@@ -262,14 +283,6 @@ private fun PostCard(c: Ctx, p: Post) {
                 Ic(if (liked) Ico.HeartF else Ico.Heart, 26.dp, if (liked) S.RED else S.TX)
                 Spacer(Modifier.width(6.dp))
                 T(countText(p.likes + if (liked) 1 else 0), 14f, false, S.TX, maxLines = 1)
-            }
-            Row(modifier = Modifier.clickable {
-                c.app.toggle(c.app.savedPosts, p.id)
-                c.toast(if (saved) "Removido dos salvos" else "Publicação salva")
-            }.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Ic(Ico.Save, 25.dp, if (saved) S.PINK else S.TX)
-                Spacer(Modifier.width(6.dp))
-                T(if (saved) "Salvo" else "Salvar", 14f, false, if (saved) S.PINK else S.TX, maxLines = 1)
             }
         }
     }
