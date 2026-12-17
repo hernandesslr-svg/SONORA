@@ -98,48 +98,52 @@ fun HomeScreen(c: Ctx) {
         }
 
         // Feito para você
-        Section("Feito para você", onAll = { c.nav.open("list", "made") }, all = "Ver tudo")
-        LazyRow(contentPadding = pad, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(Catalog.made) { p ->
-                val on = c.player.current != null && c.player.queue.toList() == p.trackIds
-                Box(modifier = Modifier.width(150.dp).height(215.dp).clip(CardShape).border(1.dp, S.LN, CardShape).clickable { c.openPlaylist(p.id) }) {
-                    Art(p.art, Modifier.fillMaxWidth().height(215.dp), CardShape)
-                    Box(modifier = Modifier.fillMaxWidth().height(215.dp).background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0xCC000000))))
-                    if (on) Box(modifier = Modifier.align(Alignment.TopStart).padding(10.dp)) { NowBars(c.player.playing, 20.dp, Color.White) }
-                    Box(modifier = Modifier.align(Alignment.Center).padding(top = 20.dp).clickable { if (on) c.player.toggle() else c.player.playList(p.trackIds) }) { PlayBadge(40.dp, pause = on && c.player.playing) }
-                    Column(modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)) {
-                        T(p.title, 18f, true, S.TX, maxLines = 2)
-                        T(p.desc, 13f, false, Color(0xFFE6E0EE), maxLines = 2)
-                        PlaysLine(playsText(sumPlays(c, p.trackIds)))
+        if (Catalog.made.isNotEmpty()) {
+            Section("Feito para você", onAll = { c.nav.open("list", "made") }, all = "Ver tudo")
+            LazyRow(contentPadding = pad, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(Catalog.made) { p ->
+                    val on = c.player.current != null && c.player.queue.toList() == p.trackIds
+                    Box(modifier = Modifier.width(150.dp).height(215.dp).clip(CardShape).border(1.dp, S.LN, CardShape).clickable { c.openPlaylist(p.id) }) {
+                        Art(p.art, Modifier.fillMaxWidth().height(215.dp), CardShape)
+                        Box(modifier = Modifier.fillMaxWidth().height(215.dp).background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0xCC000000))))
+                        if (on) Box(modifier = Modifier.align(Alignment.TopStart).padding(10.dp)) { NowBars(c.player.playing, 20.dp, Color.White) }
+                        Box(modifier = Modifier.align(Alignment.Center).padding(top = 20.dp).clickable { if (on) c.player.toggle() else c.player.playList(p.trackIds) }) { PlayBadge(40.dp, pause = on && c.player.playing) }
+                        Column(modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+                            T(p.title, 18f, true, S.TX, maxLines = 2)
+                            T(p.desc, 13f, false, Color(0xFFE6E0EE), maxLines = 2)
+                            PlaysLine(playsText(sumPlays(c, p.trackIds)))
+                        }
                     }
                 }
             }
-        }
 
+        }
         // Mais ouvidas
-        Section("Mais ouvidas", onAll = { c.nav.open("list", "top") }, all = "Ver tudo")
-        val top5 = Catalog.allTracks.filter { !it.live }.sortedByDescending { c.app.playsOf(it) }.take(5)
-        val top5ids = top5.map { it.id }
-        top5.forEachIndexed { i, t ->
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable { c.player.playList(top5ids, i) }.padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "${i + 1}", modifier = Modifier.width(34.dp),
-                    style = TextStyle(brush = Brush.verticalGradient(listOf(Color(0xFFFFB347), Color(0xFFFF4E2B))), fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
-                )
-                Art(t.art, Modifier.size(52.dp), RoundedCornerShape(12.dp))
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    T(t.title, 16f, true, if (c.player.current?.id == t.id) S.PINK else S.TX, maxLines = 1)
-                    T(Catalog.artist(t.artistId)?.name ?: "", 13f, false, S.MU, maxLines = 1)
+        if (Catalog.allTracks.any { !it.live }) {
+            Section("Mais ouvidas", onAll = { c.nav.open("list", "top") }, all = "Ver tudo")
+            val top5 = Catalog.allTracks.filter { !it.live }.sortedByDescending { c.app.playsOf(it) }.take(5)
+            val top5ids = top5.map { it.id }
+            top5.forEachIndexed { i, t ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { c.player.playList(top5ids, i) }.padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "${i + 1}", modifier = Modifier.width(34.dp),
+                        style = TextStyle(brush = Brush.verticalGradient(listOf(Color(0xFFFFB347), Color(0xFFFF4E2B))), fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+                    )
+                    Art(t.art, Modifier.size(52.dp), RoundedCornerShape(12.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        T(t.title, 16f, true, if (c.player.current?.id == t.id) S.PINK else S.TX, maxLines = 1)
+                        T(Catalog.artist(t.artistId)?.name ?: "", 13f, false, S.MU, maxLines = 1)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    PlaysLine(countText(c.app.playsOf(t)))
                 }
-                Spacer(Modifier.width(8.dp))
-                PlaysLine(countText(c.app.playsOf(t)))
             }
-        }
 
+        }
         // Banner Premium (some para quem já assina)
         if (!c.app.premium) {
             Box(
@@ -157,52 +161,60 @@ fun HomeScreen(c: Ctx) {
         }
 
         // Playlists em destaque
-        Section("Playlists em destaque", onAll = { c.nav.open("list", "featured") }, all = "Ver tudo")
-        LazyRow(contentPadding = pad, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(Catalog.featured) { p ->
-                Box(modifier = Modifier.width(240.dp).height(140.dp).clip(CardShape).border(1.dp, S.LN, CardShape).clickable { c.openPlaylist(p.id) }) {
-                    Art(p.art, Modifier.fillMaxWidth().height(140.dp), CardShape)
-                    Box(modifier = Modifier.fillMaxWidth().height(140.dp).background(Brush.verticalGradient(0.1f to Color.Transparent, 1f to Color(0xAA000000))))
-                    WaveBars(Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 12.dp), 26, 22, 6, Color(0xCCFFFFFF))
-                    Column(modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)) {
-                        T(p.title, 18f, true, S.TX, maxLines = 1)
-                        T(p.desc + " · ${p.trackIds.size} músicas", 12f, false, Color(0xFFE6E0EE), maxLines = 1)
-                        PlaysLine(playsText(sumPlays(c, p.trackIds)))
+        if (Catalog.featured.isNotEmpty()) {
+            Section("Playlists em destaque", onAll = { c.nav.open("list", "featured") }, all = "Ver tudo")
+            LazyRow(contentPadding = pad, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(Catalog.featured) { p ->
+                    Box(modifier = Modifier.width(240.dp).height(140.dp).clip(CardShape).border(1.dp, S.LN, CardShape).clickable { c.openPlaylist(p.id) }) {
+                        Art(p.art, Modifier.fillMaxWidth().height(140.dp), CardShape)
+                        Box(modifier = Modifier.fillMaxWidth().height(140.dp).background(Brush.verticalGradient(0.1f to Color.Transparent, 1f to Color(0xAA000000))))
+                        WaveBars(Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 12.dp), 26, 22, 6, Color(0xCCFFFFFF))
+                        Column(modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+                            T(p.title, 18f, true, S.TX, maxLines = 1)
+                            T(p.desc + " · ${p.trackIds.size} músicas", 12f, false, Color(0xFFE6E0EE), maxLines = 1)
+                            PlaysLine(playsText(sumPlays(c, p.trackIds)))
+                        }
                     }
                 }
             }
-        }
 
+        }
         // Lançamentos da semana
-        Section("Lançamentos da semana", onAll = { c.nav.open("list", "newtracks") }, all = "Ver tudo")
-        val fresh = (Catalog.extra.toList() + Catalog.tracks.reversed()).filter { !it.live }.take(4).map { it.id }
-        fresh.forEachIndexed { i, id -> TrackRow(c, id, fresh, i, quick = true) }
+        if (Catalog.allTracks.any { !it.live }) {
+            Section("Lançamentos da semana", onAll = { c.nav.open("list", "newtracks") }, all = "Ver tudo")
+            val fresh = (Catalog.extra.toList() + Catalog.tracks.reversed()).filter { !it.live }.take(4).map { it.id }
+            fresh.forEachIndexed { i, id -> TrackRow(c, id, fresh, i, quick = true) }
 
+        }
         // Ouça novamente
-        Section("Ouça novamente", onAll = { c.nav.open("list", "recent") }, all = "Ver tudo")
-        val again = if (c.app.recents.isNotEmpty()) c.app.recents.toList().take(8) else Catalog.allTracks.filter { !it.live }.sortedByDescending { c.app.playsOf(it) }.take(8).map { it.id }
-        LazyRow(contentPadding = pad, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(again) { id ->
-                val t = Catalog.track(id)
-                if (t != null) CoverCard(t.art, t.title, Catalog.artist(t.artistId)?.name ?: "", 112, nowPlaying = if (c.player.current?.id == id) c.player.playing else null, plays = playsText(c.app.playsOf(t))) {
-                    if (c.player.current?.id == id) c.player.toggle() else c.player.playList(again, again.indexOf(id))
+        if (Catalog.allTracks.any { !it.live }) {
+            Section("Ouça novamente", onAll = { c.nav.open("list", "recent") }, all = "Ver tudo")
+            val again = if (c.app.recents.isNotEmpty()) c.app.recents.toList().take(8) else Catalog.allTracks.filter { !it.live }.sortedByDescending { c.app.playsOf(it) }.take(8).map { it.id }
+            LazyRow(contentPadding = pad, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(again) { id ->
+                    val t = Catalog.track(id)
+                    if (t != null) CoverCard(t.art, t.title, Catalog.artist(t.artistId)?.name ?: "", 112, nowPlaying = if (c.player.current?.id == id) c.player.playing else null, plays = playsText(c.app.playsOf(t))) {
+                        if (c.player.current?.id == id) c.player.toggle() else c.player.playList(again, again.indexOf(id))
+                    }
                 }
             }
-        }
 
+        }
         // Artistas populares
-        Section("Artistas populares", onAll = { c.nav.open("list", "artists") }, all = "Ver tudo")
-        val pops = Catalog.allArtists.sortedByDescending { Catalog.fansValue(it.fans) }.take(10)
-        LazyRow(contentPadding = pad, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(pops) { a ->
-                Column(modifier = Modifier.width(96.dp).clickable { c.openArtist(a.id) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(modifier = Modifier.size(90.dp).border(2.dp, S.PINK, CircleShape).padding(3.dp)) { Art(a.art + 1, Modifier.fillMaxWidth().height(84.dp), CircleShape) }
-                    T(a.name, 13f, true, S.TX, Modifier.padding(top = 6.dp), maxLines = 1, center = true)
-                    T(a.fans + " ouvintes", 12f, false, S.MU, maxLines = 1, center = true)
+        if (Catalog.allArtists.isNotEmpty()) {
+            Section("Artistas populares", onAll = { c.nav.open("list", "artists") }, all = "Ver tudo")
+            val pops = Catalog.allArtists.sortedByDescending { Catalog.fansValue(it.fans) }.take(10)
+            LazyRow(contentPadding = pad, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(pops) { a ->
+                    Column(modifier = Modifier.width(96.dp).clickable { c.openArtist(a.id) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(modifier = Modifier.size(90.dp).border(2.dp, S.PINK, CircleShape).padding(3.dp)) { Art(a.art + 1, Modifier.fillMaxWidth().height(84.dp), CircleShape) }
+                        T(a.name, 13f, true, S.TX, Modifier.padding(top = 6.dp), maxLines = 1, center = true)
+                        T(a.fans + " ouvintes", 12f, false, S.MU, maxLines = 1, center = true)
+                    }
                 }
             }
-        }
 
+        }
         // Novidades de quem você segue
         val follows = c.app.followed.toSet()
         val news = Catalog.allTracks.filter { !it.live && it.artistId in follows }.take(4).map { it.id }
@@ -292,33 +304,37 @@ fun HomeScreen(c: Ctx) {
         }
 
         // Novos álbuns
-        Section("Novos álbuns", onAll = { c.nav.open("list", "new") }, all = "Ver tudo")
-        val newAlbums = Catalog.allAlbums.sortedByDescending { it.year }.take(8)
-        LazyRow(contentPadding = pad, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(newAlbums) { a ->
-                CoverCard(a.art, a.title, Catalog.artist(a.artistId)?.name ?: "", 130, plays = playsText(sumPlays(c, a.trackIds))) { c.openAlbum(a.id) }
-            }
-        }
-
-        // Rádios ao vivo
-        Section("Rádios ao vivo", onAll = { c.nav.open("list", "radios") }, all = "Ver tudo")
-        val rids = Catalog.radios.map { it.id }
-        LazyRow(contentPadding = pad, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(Catalog.radios) { r ->
-                val cur = c.player.current?.id == r.id
-                Art(r.art, Modifier.width(170.dp).height(76.dp).clickable { if (cur) c.player.toggle() else c.player.playList(rids, rids.indexOf(r.id)) }, RoundedCornerShape(14.dp)) {
-                    Box(modifier = Modifier.matchParentSize().background(Color(0x44000000)))
-                    Row(modifier = Modifier.align(Alignment.TopStart).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(S.RED))
-                        Spacer(Modifier.width(5.dp))
-                        T("AO VIVO", 10f, true, Color.White)
-                    }
-                    T(r.title, 16f, true, Color.White, Modifier.align(Alignment.BottomStart).padding(10.dp), maxLines = 1)
-                    if (cur && c.player.playing) Box(modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)) { NowBars(true, 18.dp, Color.White) }
+        if (Catalog.allAlbums.isNotEmpty()) {
+            Section("Novos álbuns", onAll = { c.nav.open("list", "new") }, all = "Ver tudo")
+            val newAlbums = Catalog.allAlbums.sortedByDescending { it.year }.take(8)
+            LazyRow(contentPadding = pad, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(newAlbums) { a ->
+                    CoverCard(a.art, a.title, Catalog.artist(a.artistId)?.name ?: "", 130, plays = playsText(sumPlays(c, a.trackIds))) { c.openAlbum(a.id) }
                 }
             }
-        }
 
+        }
+        // Rádios ao vivo
+        if (Catalog.radios.isNotEmpty()) {
+            Section("Rádios ao vivo", onAll = { c.nav.open("list", "radios") }, all = "Ver tudo")
+            val rids = Catalog.radios.map { it.id }
+            LazyRow(contentPadding = pad, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(Catalog.radios) { r ->
+                    val cur = c.player.current?.id == r.id
+                    Art(r.art, Modifier.width(170.dp).height(76.dp).clickable { if (cur) c.player.toggle() else c.player.playList(rids, rids.indexOf(r.id)) }, RoundedCornerShape(14.dp)) {
+                        Box(modifier = Modifier.matchParentSize().background(Color(0x44000000)))
+                        Row(modifier = Modifier.align(Alignment.TopStart).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(S.RED))
+                            Spacer(Modifier.width(5.dp))
+                            T("AO VIVO", 10f, true, Color.White)
+                        }
+                        T(r.title, 16f, true, Color.White, Modifier.align(Alignment.BottomStart).padding(10.dp), maxLines = 1)
+                        if (cur && c.player.playing) Box(modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)) { NowBars(true, 18.dp, Color.White) }
+                    }
+                }
+            }
+
+        }
         // Mix em alta
         val clips = (c.app.myPosts.toList() + Catalog.allPosts).filter { it.video.isNotEmpty() || it.kind == "Clipe" }.sortedByDescending { c.app.clipViews[it.id] ?: 0 }.take(6)
         if (clips.isNotEmpty()) {

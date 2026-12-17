@@ -28,7 +28,7 @@ class AppState(private val ctx: Context) {
     var hadPremium by mutableStateOf(false)
     var plan by mutableStateOf("Mensal")
     var quality by mutableStateOf("Normal")
-    var unread by mutableStateOf(3)
+    var unread by mutableStateOf(0)
     // Tipo de conta: "" (ainda não escolheu), "user" (só ouve) ou "artist" (ouve e publica).
     var accountType by mutableStateOf("")
     var artistGenre by mutableStateOf("Pop")
@@ -81,9 +81,6 @@ class AppState(private val ctx: Context) {
     private fun load() {
         if (!loggedIn) return
         val raw = prefs.getString(dataKey, null) ?: run {
-            // Primeira vez: já começa seguindo dois artistas e com algumas músicas curtidas.
-            followed.addAll(listOf("luna", "rafa"))
-            liked.addAll(listOf("t0", "t28", "t24"))
             return
         }
         try {
@@ -93,7 +90,7 @@ class AppState(private val ctx: Context) {
             hadPremium = o.optBoolean("hadPremium")
             plan = o.optString("plan", "Mensal")
             quality = o.optString("quality", "Normal")
-            unread = o.optInt("unread", 3)
+            unread = o.optInt("unread", 0)
             accountType = o.optString("accountType", "")
             artistGenre = o.optString("artistGenre", "Pop")
             gender = o.optString("gender", "o"); about = o.optString("about", ""); photo = o.optString("photo", "")
@@ -141,6 +138,18 @@ class AppState(private val ctx: Context) {
             }
             val cm = o.optJSONObject("comments")
             if (cm != null) for (k in cm.keys()) comments[k] = strings(cm.optJSONArray(k))
+            // Tira o que sobrou do catálogo de exemplo que já foi apagado do app.
+            val sampleTrack = Regex("t\\d+")
+            val sampleList = Regex("[mfx]\\d")
+            val sampleArtists = setOf("luna", "duo", "hari", "bia", "zeca", "bruno", "nova", "rafa")
+            liked.removeAll { sampleTrack.matches(it) }
+            recents.removeAll { sampleTrack.matches(it) }
+            downloads.removeAll { sampleTrack.matches(it) }
+            playlists.forEach { p -> p.tracks.removeAll { sampleTrack.matches(it) } }
+            followed.removeAll { it in sampleArtists }
+            savedAlbums.removeAll { it.startsWith("al_") }
+            savedPlaylists.removeAll { sampleList.matches(it) }
+            if (sampleTrack.matches(lastTrack)) { lastTrack = ""; lastPos = 0 }
         } catch (_: Exception) { }
     }
 
@@ -497,11 +506,9 @@ class AppState(private val ctx: Context) {
 
     fun reset() {
         artistGenre = "Pop"; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
-        premium = false; plan = "Mensal"; quality = "Normal"; unread = 3
+        premium = false; plan = "Mensal"; quality = "Normal"; unread = 0
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
         followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0; token = ""; uid = ""; synced.clear(); pendingDel.clear()
-        followed.addAll(listOf("luna", "rafa"))
-        liked.addAll(listOf("t0", "t28", "t24"))
         save()
     }
 
@@ -516,7 +523,7 @@ class AppState(private val ctx: Context) {
     // Limpa tudo da memória (a conta atual continua guardada no aparelho).
     private fun wipe() {
         accountType = ""; artistGenre = "Pop"; gender = "o"; about = ""; photo = ""; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
-        name = "João"; premium = false; hadPremium = false; plan = "Mensal"; quality = "Normal"; unread = 3
+        name = "João"; premium = false; hadPremium = false; plan = "Mensal"; quality = "Normal"; unread = 0
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
         followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0; token = ""; uid = ""; synced.clear(); pendingDel.clear()
         Catalog.remoteArtists.clear(); Catalog.remoteTracks.clear(); Catalog.remoteAlbums.clear(); Catalog.remotePosts.clear()
@@ -533,8 +540,6 @@ class AppState(private val ctx: Context) {
         wipe()
         email = e
         name = nm.trim(); accountType = type; artistGenre = genre; gender = gen
-        followed.addAll(listOf("luna", "rafa"))
-        liked.addAll(listOf("t0", "t28", "t24"))
         syncMe()
         save()
         serverAuth(pass)
@@ -554,8 +559,6 @@ class AppState(private val ctx: Context) {
         if (novo) {
             name = nm.trim().ifEmpty { e.substringBefore("@") }
             accountType = "user"
-            followed.addAll(listOf("luna", "rafa"))
-            liked.addAll(listOf("t0", "t28", "t24"))
             syncMe()
             save()
         } else {

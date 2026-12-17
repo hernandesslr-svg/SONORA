@@ -347,9 +347,11 @@ fun SearchScreen(c: Ctx) {
                 }
             }
             ExploreSections(c)
-            Section("Em alta")
-            val hot = Catalog.allTracks.sortedByDescending { c.app.playsOf(it) }.take(5).map { it.id }
-            hot.forEachIndexed { i, id -> TrackRow(c, id, hot, i) }
+            val hot = Catalog.allTracks.filter { !it.live }.sortedByDescending { c.app.playsOf(it) }.take(5).map { it.id }
+            if (hot.isNotEmpty()) {
+                Section("Em alta")
+                hot.forEachIndexed { i, id -> TrackRow(c, id, hot, i) }
+            }
         } else {
             T("Resultados da busca", 22f, true, S.TX, Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp))
             if (songs.isEmpty() && albums.isEmpty() && artists.isEmpty() && lists.isEmpty()) {
@@ -411,6 +413,7 @@ fun NotifsScreen(c: Ctx) {
     }
     Page(glow = true) {
         DetailBar(c, "Notificações")
+        if (Catalog.notes.isEmpty()) T("Nenhuma notificação por enquanto.", 16f, false, S.MU, Modifier.padding(24.dp), center = true)
         Catalog.notes.forEach { n ->
             Row(
                 modifier = Modifier.fillMaxWidth().clickable { if (n.artistId != null) c.openArtist(n.artistId) else c.nav.goTab(Tab.Premium) }.padding(horizontal = 16.dp, vertical = 10.dp),
