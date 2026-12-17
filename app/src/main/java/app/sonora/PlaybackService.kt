@@ -24,14 +24,23 @@ import android.os.IBinder
 class PlaybackService : Service() {
     companion object {
         @Volatile var player: Player? = null
+        @Volatile var app: AppState? = null
         const val A_PREV = "app.sonora.PREV"
         const val A_TOGGLE = "app.sonora.TOGGLE"
         const val A_NEXT = "app.sonora.NEXT"
         const val A_SHUF = "app.sonora.SHUF"
         const val A_REP = "app.sonora.REP"
+        const val A_LIKE = "app.sonora.LIKE"
     }
 
     private var session: MediaSession? = null
+
+    // Curtir / descurtir a música que está tocando (botão do coração na notificação).
+    private fun toggleLike() {
+        val a = app
+        val t = player?.current
+        if (a != null && t != null && !t.live) a.toggle(a.liked, t.id)
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -50,6 +59,7 @@ class PlaybackService : Service() {
                 when (action) {
                     A_SHUF -> player?.let { it.shuffle = !it.shuffle }
                     A_REP -> player?.let { it.repeat = (it.repeat + 1) % 3 }
+                    A_LIKE -> toggleLike()
                 }
                 render()
             }
@@ -73,6 +83,7 @@ class PlaybackService : Service() {
             A_NEXT -> p?.next()
             A_SHUF -> p?.let { it.shuffle = !it.shuffle }
             A_REP -> p?.let { it.repeat = (it.repeat + 1) % 3 }
+            A_LIKE -> toggleLike()
         }
         render(intent)
         return START_NOT_STICKY
@@ -115,6 +126,8 @@ class PlaybackService : Service() {
         val shufOn = p?.shuffle == true
         val rep = p?.repeat ?: 0
         val shufIcon = if (shufOn) R.drawable.ic_np_shuffle_on else R.drawable.ic_np_shuffle
+        val liked = t != null && app?.isLiked(t.id) == true
+        val likeIcon = if (liked) R.drawable.ic_np_heart_on else R.drawable.ic_np_heart
         val repIcon = when (rep) { 1 -> R.drawable.ic_np_repeat_on; 2 -> R.drawable.ic_np_repeat_one; else -> R.drawable.ic_np_repeat }
         sess.setPlaybackState(
             PlaybackState.Builder()
@@ -122,8 +135,8 @@ class PlaybackService : Service() {
                     PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
                         PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO
                 )
+                .addCustomAction(PlaybackState.CustomAction.Builder(A_LIKE, if (liked) "Descurtir" else "Curtir", likeIcon).build())
                 .addCustomAction(PlaybackState.CustomAction.Builder(A_SHUF, "Aleatório", shufIcon).build())
-                .addCustomAction(PlaybackState.CustomAction.Builder(A_REP, "Repetir", repIcon).build())
                 .setState(
                     if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
                     ((p?.pos ?: 0f) * 1000f).toLong(), if (playing) 1f else 0f
@@ -148,11 +161,11 @@ class PlaybackService : Service() {
             .setColor(bg)
             .setColorized(true)
             .setCategory(Notification.CATEGORY_TRANSPORT)
-            .addAction(act(4, A_SHUF, shufIcon, "Aleatório"))
+            .addAction(act(6, A_LIKE, likeIcon, if (liked) "Descurtir" else "Curtir"))
             .addAction(act(1, A_PREV, R.drawable.ic_np_prev, "Anterior"))
             .addAction(act(2, A_TOGGLE, if (playing) R.drawable.ic_np_pause else R.drawable.ic_np_play, if (playing) "Pausar" else "Tocar"))
             .addAction(act(3, A_NEXT, R.drawable.ic_np_next, "Próxima"))
-            .addAction(act(5, A_REP, repIcon, "Repetir"))
+            .addAction(act(4, A_SHUF, shufIcon, "Aleatório"))
             .setStyle(Notification.MediaStyle().setMediaSession(sess.sessionToken).setShowActionsInCompactView(1, 2, 3))
             .build()
         if (playing) {

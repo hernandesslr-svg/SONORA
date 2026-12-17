@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
         val p = Player(app)
         player = p
         PlaybackService.player = p
+        PlaybackService.app = app
         setContent { SonoraApp(app, p) }
     }
 
@@ -46,6 +47,7 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
         if (isFinishing) {
             PlaybackService.player = null
+            PlaybackService.app = null
             stopService(android.content.Intent(this, PlaybackService::class.java))
             player?.release()
         }
