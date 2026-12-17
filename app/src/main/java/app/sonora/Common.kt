@@ -133,7 +133,7 @@ fun PublishBtn(c: Ctx) {
 
 // Ações do topo das abas: [+ só artista, só na aba Mix] sino e foto do perfil.
 @Composable
-fun TopActions(c: Ctx, plus: Boolean = false, bell: Boolean = true) {
+fun TopActions(c: Ctx, plus: Boolean = false, bell: Boolean = false) {
     if (plus && c.app.isArtist) PublishBtn(c)
     if (bell) BellBtn(c)
     AvatarBtn(c)
