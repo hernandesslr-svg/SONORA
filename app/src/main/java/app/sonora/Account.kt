@@ -280,8 +280,6 @@ fun ProfileScreen(c: Ctx) {
                 Box(modifier = Modifier.size(40.dp).clip(CircleShape).clickable { c.sheet("name") }, contentAlignment = Alignment.Center) { Ic(Ico.Edit, 20.dp, S.MU) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                T(a.email, 14f, false, S.MU, maxLines = 1)
-                Spacer(Modifier.width(8.dp))
                 Box(modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (a.isArtist) PinkBrush else NeutralBrush).padding(horizontal = 10.dp, vertical = 2.dp)) {
                     T(if (a.isArtist) "Artista" else "Usuário", 12f, true, Color.White)
                 }
@@ -357,7 +355,7 @@ fun ProfileScreen(c: Ctx) {
                 }
             }
         }
-        ProfileRow(Ico.Back, "Sair da conta", a.email) { c.sheet("logout") }
+        ProfileRow(Ico.Gear, "Configurações", "Conta, áudio e dados do aparelho") { c.nav.open("settings") }
     }
 }
 

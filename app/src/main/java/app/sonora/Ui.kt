@@ -118,7 +118,7 @@ object Ico {
     val Library: ImageVector by lazy { line("library", "M5 4v16M10 4v16M14.5 5.5l4.5 14", 1.8f) }
     val Crown: ImageVector by lazy { line("crown", "M3.5 9l4.3 3.8L12 5.5l4.2 7.3L20.5 9l-1.7 9.5H5.2zM6 21h12", 1.6f) }
     val Bell: ImageVector by lazy { line("bell", "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0", 1.7f) }
-    val Gear: ImageVector by lazy { line("gear", "M12 15.2a3.2 3.2 0 1 0 0-6.4a3.2 3.2 0 0 0 0 6.4zM12 3v2.4M12 18.6V21M3 12h2.4M18.6 12H21M5.6 5.6l1.7 1.7M16.7 16.7l1.7 1.7M5.6 18.4l1.7-1.7M16.7 7.3l1.7-1.7", 1.7f) }
+    val Gear: ImageVector by lazy { line("gear", "M18.69 9.93 L21.03 10.26 L21.03 13.74 L18.69 14.07 L18.19 15.27 L19.62 17.16 L17.16 19.62 L15.27 18.19 L14.07 18.69 L13.74 21.03 L10.26 21.03 L9.93 18.69 L8.73 18.19 L6.84 19.62 L4.38 17.16 L5.81 15.27 L5.31 14.07 L2.97 13.74 L2.97 10.26 L5.31 9.93 L5.81 8.73 L4.38 6.84 L6.84 4.38 L8.73 5.81 L9.93 5.31 L10.26 2.97 L13.74 2.97 L14.07 5.31 L15.27 5.81 L17.16 4.38 L19.62 6.84 L18.19 8.73ZM12 15.2a3.2 3.2 0 1 0 0-6.4a3.2 3.2 0 0 0 0 6.4z", 1.7f) }
     val Plus: ImageVector by lazy { line("plus", "M12 5v14M5 12h14", 1.9f) }
     val Play: ImageVector by lazy { solid("play", "M8 5.5v13l11-6.5z") }
     val Pause: ImageVector by lazy { solid("pause", "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z") }

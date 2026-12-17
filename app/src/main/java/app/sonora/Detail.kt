@@ -396,7 +396,7 @@ fun SettingsScreen(c: Ctx) {
             }
             Box(modifier = Modifier.size(44.dp).clip(CircleShape).clickable { c.sheet("name") }, contentAlignment = Alignment.Center) { Ic(Ico.Edit, 24.dp, S.TX) }
         }
-        Section("Conta")
+        Section("Plano")
         SheetRow(Ico.Crown, if (c.app.premium) "Gerenciar assinatura" else "Conhecer o Premium") { c.nav.goTab(Tab.Premium) }
         Section("Áudio")
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
