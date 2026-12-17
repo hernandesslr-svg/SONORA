@@ -57,6 +57,7 @@ fun SheetHost(c: Ctx) {
     when (s.kind) {
         "track" -> TrackSheet(c, s.arg)
         "create" -> CreateSheet(c)
+        "beartist" -> BeArtistModal(c)
         "addto" -> AddToSheet(c, s.arg)
         "newpl" -> NewPlaylistModal(c, s.arg)
         "plmenu" -> PlaylistMenu(c, s.arg)
@@ -469,5 +470,23 @@ private fun CreateSheet(c: Ctx) {
         SheetRow(Ico.Note, "Adicionar música") { c.close(); c.nav.open("publish", "Música") }
         SheetRow(Ico.Wave, "Adicionar ao Mix (clipe)") { c.close(); c.nav.open("publish", "Mix") }
         SheetRow(Ico.Disc, "Criar álbum") { c.close(); c.nav.open("publish", "Álbum") }
+    }
+}
+
+@Composable
+private fun BeArtistModal(c: Ctx) {
+    Modal(onDismiss = { c.close() }) {
+        T("Virar artista?", 22f, true, S.TX)
+        Spacer(Modifier.height(8.dp))
+        T("Sua conta passa a poder publicar músicas, álbuns e clipes no Mix. Suas playlists e curtidas continuam.", 15f, false, S.MU)
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GhostButton("Agora não", modifier = Modifier.weight(1f)) { c.close() }
+            PinkButton("Virar artista", modifier = Modifier.weight(1f)) {
+                c.app.becomeArtist(c.app.artistGenre)
+                c.close()
+                c.toast("Agora você é artista! Use o + para criar.")
+            }
+        }
     }
 }

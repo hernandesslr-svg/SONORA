@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,6 +59,29 @@ fun HomeScreen(c: Ctx) {
     val pad = PaddingValues(horizontal = 16.dp)
     Page(glow = true) {
         TopBar { TopActions(c, plus = true, bell = false) }
+
+        // Carrossel de banners (muda sozinho a cada 5 s)
+        val newest = Catalog.allAlbums.maxByOrNull { it.year }
+        val slides = listOfNotNull(
+            newest?.let { al -> HomeBanner(0, "Álbum novo da semana", "${al.title} · ${al.trackIds.size} músicas", "NOVO", "Ouvir agora") { c.openAlbum(al.id) } },
+            HomeBanner(2, "Festa o fim de semana inteiro", "Músicas para a pista não esvaziar", "EM ALTA", "Tocar") { c.nav.open("mood", "Festa") },
+            HomeBanner(3, "Clipes do momento", "Veja o que está bombando no Mix", "MIX", "Abrir o Mix") { c.nav.goTab(Tab.Mix) }
+        )
+        val pager = rememberPagerState(pageCount = { slides.size })
+        LaunchedEffect(slides.size) {
+            while (true) {
+                kotlinx.coroutines.delay(5000)
+                if (slides.isNotEmpty()) pager.animateScrollToPage((pager.currentPage + 1) % slides.size)
+            }
+        }
+        HorizontalPager(state = pager, contentPadding = PaddingValues(horizontal = 16.dp), pageSpacing = 10.dp, modifier = Modifier.padding(top = 6.dp)) { i ->
+            BannerCard(slides[i])
+        }
+        Row(modifier = Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.Center) {
+            for (i in slides.indices) {
+                Box(modifier = Modifier.padding(horizontal = 3.dp).height(6.dp).width(if (i == pager.currentPage) 18.dp else 6.dp).clip(RoundedCornerShape(3.dp)).background(if (i == pager.currentPage) S.PINK else Color(0xFF3A3544)))
+            }
+        }
         // Para cada momento
         Section("Para cada momento")
         Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -114,6 +140,22 @@ fun HomeScreen(c: Ctx) {
             }
         }
 
+        // Banner Premium (some para quem já assina)
+        if (!c.app.premium) {
+            Box(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 22.dp).fillMaxWidth().clip(CardShape)
+                    .background(Brush.linearGradient(listOf(Color(0xFF3A2410), Color(0xFF7A3A10), Color(0xFFFF8A1F)))).clickable { c.nav.goTab(Tab.Premium) }.padding(18.dp)
+            ) {
+                Box(modifier = Modifier.align(Alignment.CenterEnd)) { Ic(Ico.Crown, 90.dp, Color(0x40FFFFFF)) }
+                Column(modifier = Modifier.align(Alignment.CenterStart)) {
+                    T("PREMIUM", 12f, true, Color(0xFFFFD9A8))
+                    T("Sem anúncios, músicas offline", 22f, true, Color.White, Modifier.padding(top = 2.dp), maxLines = 2)
+                    T("Experimente o Premium", 14f, false, Color(0xFFFFE6C8), Modifier.padding(top = 2.dp, bottom = 12.dp))
+                    WhitePill("Conhecer o Premium")
+                }
+            }
+        }
+
         // Playlists em destaque
         Section("Playlists em destaque", onAll = { c.nav.open("list", "featured") }, all = "Ver tudo")
         LazyRow(contentPadding = pad, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -130,6 +172,11 @@ fun HomeScreen(c: Ctx) {
                 }
             }
         }
+
+        // Lançamentos da semana
+        Section("Lançamentos da semana", onAll = { c.nav.open("list", "newtracks") }, all = "Ver tudo")
+        val fresh = (Catalog.extra.toList() + Catalog.tracks.reversed()).filter { !it.live }.take(4).map { it.id }
+        fresh.forEachIndexed { i, id -> TrackRow(c, id, fresh, i, quick = true) }
 
         // Ouça novamente
         Section("Ouça novamente", onAll = { c.nav.open("list", "recent") }, all = "Ver tudo")
@@ -164,6 +211,41 @@ fun HomeScreen(c: Ctx) {
             news.forEachIndexed { i, id -> TrackRow(c, id, news, i) }
         }
 
+        // Artistas para seguir
+        val toFollow = Catalog.artists.filter { it.id !in c.app.followed }.take(8)
+        if (toFollow.isNotEmpty()) {
+            Section("Artistas para seguir")
+            LazyRow(contentPadding = pad, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(toFollow) { a ->
+                    Column(modifier = Modifier.width(110.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(modifier = Modifier.size(90.dp).border(2.dp, S.PINK, CircleShape).padding(3.dp).clickable { c.openArtist(a.id) }) { Art(a.art + 1, Modifier.fillMaxWidth().height(84.dp), CircleShape) }
+                        T(a.name, 14f, true, S.TX, Modifier.padding(top = 6.dp), maxLines = 1, center = true)
+                        T(a.genre, 12f, false, S.MU, maxLines = 1, center = true)
+                        Box(
+                            modifier = Modifier.padding(top = 8.dp).width(84.dp).height(30.dp).clip(RoundedCornerShape(15.dp)).background(PinkBrush)
+                                .clickable { c.app.toggle(c.app.followed, a.id); c.toast("Agora você segue ${a.name}") },
+                            contentAlignment = Alignment.Center
+                        ) { T("Seguir", 13f, true, Color.White) }
+                    }
+                }
+            }
+        }
+
+        // Convite para quem faz música
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp).fillMaxWidth().clip(CardShape).background(S.CARD).border(1.dp, S.LN, CardShape)
+                .clickable { if (c.app.isArtist) c.nav.open("publish", "Álbum") else c.sheet("beartist") }.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(modifier = Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(PinkBrush), contentAlignment = Alignment.Center) { Ic(Ico.Mic, 28.dp, Color.White) }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                T(if (c.app.isArtist) "Publique seu próximo álbum" else "Você faz música?", 17f, true, S.TX)
+                T(if (c.app.isArtist) "Reúna suas músicas em um álbum" else "Vire artista e publique no SONORA", 13f, false, S.MU)
+            }
+            Ic(Ico.ChevR, 20.dp, S.MU)
+        }
+
         // Seus lançamentos
         if (c.app.myTracks.isNotEmpty()) {
             Section("Seus lançamentos")
@@ -176,6 +258,25 @@ fun HomeScreen(c: Ctx) {
                     }
                 }
             }
+        }
+
+        // Suas favoritas
+        Section("Suas favoritas", onAll = { c.openPlaylist("liked") }, all = "Ver tudo")
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(110.dp).clip(RoundedCornerShape(22.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF5A1030), Color(0xFFD6479A)))).clickable {
+                    val l = c.app.liked.toList()
+                    if (l.isEmpty()) c.toast("Você ainda não curtiu nenhuma música.") else c.player.playList(l)
+                }.padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(modifier = Modifier.size(64.dp).clip(CircleShape).background(Color(0x2EFFFFFF)), contentAlignment = Alignment.Center) { Ic(Ico.HeartF, 32.dp, Color.White) }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                T("Músicas curtidas", 20f, true, Color.White)
+                T("${c.app.liked.size} músicas", 14f, false, Color(0xFFFFD6E8))
+            }
+            PlayBadge(44.dp)
         }
 
         // Categorias
@@ -235,6 +336,49 @@ fun HomeScreen(c: Ctx) {
                     }
                 }
             }
+        }
+
+        // Descubra
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 26.dp).fillMaxWidth().clip(CardShape)
+                .background(Brush.linearGradient(listOf(Color(0xFF1F6F8B), Color(0xFF3FA796)))).clickable {
+                    val heard = c.app.recents.mapNotNull { Catalog.track(it)?.artistId }.toSet()
+                    val pool = Catalog.allTracks.filter { !it.live && it.artistId !in heard }.ifEmpty { Catalog.allTracks.filter { !it.live } }
+                    val t = pool.randomOrNull()
+                    if (t != null) c.player.playList(listOf(t.id)) else c.toast("Não achei nada novo agora.")
+                }.padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                T("DESCUBRA", 12f, true, Color(0xFFCFF5EC))
+                T("Toque algo que você nunca ouviu", 21f, true, Color.White, Modifier.padding(top = 2.dp, bottom = 10.dp), maxLines = 3)
+                WhitePill("Surpreenda-me")
+            }
+            Ic(Ico.Shuffle, 56.dp, Color(0xB3FFFFFF))
+        }
+    }
+}
+
+class HomeBanner(val art: Int, val title: String, val sub: String, val tag: String, val button: String, val onClick: () -> Unit)
+
+@Composable
+private fun WhitePill(text: String) {
+    Box(modifier = Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(Color.White).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+        T(text, 14f, true, Color(0xFF0B0A0E))
+    }
+}
+
+@Composable
+private fun BannerCard(b: HomeBanner) {
+    Art(b.art, Modifier.fillMaxWidth().height(170.dp).clickable { b.onClick() }, RoundedCornerShape(22.dp)) {
+        Box(modifier = Modifier.matchParentSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Color(0x8C000000))))
+        Box(modifier = Modifier.padding(14.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x73000000)).padding(horizontal = 9.dp, vertical = 4.dp)) {
+            T(b.tag, 11f, true, Color(0xFFFFB347))
+        }
+        Column(modifier = Modifier.align(Alignment.BottomStart).padding(16.dp)) {
+            T(b.title, 24f, true, Color.White, maxLines = 2)
+            T(b.sub, 14f, false, Color(0xFFF0EAF7), Modifier.padding(top = 4.dp, bottom = 10.dp), maxLines = 1)
+            WhitePill(b.button)
         }
     }
 }

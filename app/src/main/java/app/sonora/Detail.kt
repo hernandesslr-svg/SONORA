@@ -68,7 +68,7 @@ fun ListScreen(c: Ctx, kind: String) {
         "made" -> "Feito para você"; "mixes" -> "Mixes para você"; "playlists" -> "Playlists"; "albums" -> "Álbuns"
         "radios" -> "Ao Vivo"; "new" -> "Lançamentos"; "top" -> "Mais Ouvidas"; "foryou" -> "Para Você"
         "recent" -> "Ouça novamente"; "featured" -> "Playlists em destaque"; "artists" -> "Artistas populares"
-        "news" -> "Novidades de quem você segue"; else -> "Categorias"
+        "news" -> "Novidades de quem você segue"; "newtracks" -> "Lançamentos da semana"; else -> "Categorias"
     }
     Page {
         DetailBar(c, title)
@@ -88,6 +88,10 @@ fun ListScreen(c: Ctx, kind: String) {
             "artists" -> {
                 val ar = Catalog.allArtists.sortedByDescending { Catalog.fansValue(it.fans) }
                 TileGrid(ar.map { listOf(it.art + 1, it.name, it.fans + " ouvintes") }) { c.openArtist(ar[it].id) }
+            }
+            "newtracks" -> {
+                val ids = (Catalog.extra.toList() + Catalog.tracks.reversed()).filter { !it.live }.take(30).map { it.id }
+                ids.forEachIndexed { i, id -> TrackRow(c, id, ids, i, quick = true) }
             }
             "news" -> {
                 val follows = c.app.followed.toSet()
