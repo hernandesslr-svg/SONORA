@@ -500,14 +500,14 @@ private fun SyncPassModal(c: Ctx) {
     Modal(onDismiss = { c.close() }) {
         T("Sincronizar sua conta", 22f, true, S.TX)
         Spacer(Modifier.height(8.dp))
-        T("Digite sua senha uma vez para enviar suas músicas e clipes ao servidor. Assim eles aparecem nas outras contas.", 15f, false, S.MU)
+        T("Digite sua senha uma vez para salvar suas músicas e clipes. Assim eles aparecem nas outras contas.", 15f, false, S.MU)
         Spacer(Modifier.height(14.dp))
         InputField(pass, { pass = it }, "Sua senha", password = true)
         Spacer(Modifier.height(18.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             GhostButton("Agora não", modifier = Modifier.weight(1f)) { c.close() }
             PinkButton("Sincronizar", modifier = Modifier.weight(1f)) {
-                if (c.app.syncWithPass(pass) { err -> c.toast(if (err == null) "Conectado ao servidor. Enviando suas coisas…" else "Não conectou: $err") }) { c.close(); c.toast("Conectando ao servidor…") }
+                if (c.app.syncWithPass(pass) { err -> c.toast(if (err == null) "Conta sincronizada. Enviando suas coisas…" else "Não sincronizou: $err") }) { c.close(); c.toast("Sincronizando…") }
                 else c.toast("Senha incorreta.")
             }
         }

@@ -473,10 +473,6 @@ fun SettingsScreen(c: Ctx) {
         SetTitle("Conta")
         SetGroup {
             SetItem(Ico.User, "E-mail", c.app.email, chevron = false) { }
-            SetItem(Ico.ArrowDown, "Servidor", if (c.app.token.isNotEmpty()) "Conectado · toque para sincronizar agora" else "Não conectado · toque para conectar") {
-                if (c.app.token.isNotEmpty()) { c.app.pushPending(); c.app.pullFeed(); c.toast("Sincronizando…") }
-                else c.sheet("syncpass")
-            }
             SetItem(Ico.Back, "Sair da conta", last = true) { c.sheet("logout") }
         }
         SetTitle("Dados do aparelho")

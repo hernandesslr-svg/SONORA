@@ -52,7 +52,7 @@ object Remote {
                 lastError = (try { JSONObject(s).optString("error", "") } catch (_: Exception) { "" }).ifEmpty { "erro $code" }
                 null
             }
-        } catch (e: Exception) { lastError = "sem conexão com o servidor"; null }
+        } catch (e: Exception) { lastError = "sem conexão com a internet"; null }
     }
 
     fun ok(method: String, path: String, token: String, body: String? = null): Boolean = json(method, path, token, body) != null

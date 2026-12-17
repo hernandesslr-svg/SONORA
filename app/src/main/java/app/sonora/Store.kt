@@ -346,7 +346,7 @@ class AppState(private val ctx: Context) {
                     pullFeed()
                 }
                 onDone(null)
-            } else Remote.onMain { onDone(if (err.isNotEmpty()) err else "o servidor não respondeu") }
+            } else Remote.onMain { onDone(if (err.isNotEmpty()) err else "sem resposta, tente de novo") }
         }
     }
 
