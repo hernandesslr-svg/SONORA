@@ -153,7 +153,7 @@ fun SonoraApp(app: AppState, player: Player) {
                         }
                     }
                 }
-                MiniPlayer(c)
+                if (top?.kind != "publish") MiniPlayer(c)
                 BottomBar(active = nav.tab, onTab = { nav.goTab(it) })
             }
         }
