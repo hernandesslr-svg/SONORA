@@ -111,7 +111,7 @@ private fun TrackSheet(c: Ctx, id: String) {
         SheetRow(Ico.Play, "Tocar a seguir") { c.player.addNext(id); c.toast("Vai tocar a seguir"); c.close() }
         SheetRow(Ico.Queue, "Adicionar à fila") { c.player.addToQueue(id); c.toast("Adicionada à fila"); c.close() }
         if (!t.live) {
-            SheetRow(Ico.ArrowDown, if (downloaded) "Remover download" else "Baixar (Premium)") {
+            SheetRow(Ico.ArrowDown, if (downloaded) "Remover download" else "Baixar (em breve)") {
                 if (downloaded) {
                     c.app.toggle(c.app.downloads, id)
                     c.toast("Download removido")
@@ -465,9 +465,9 @@ private fun PaywallSheet(c: Ctx, reason: String) {
                 Ic(Ico.Crown, 34.dp, S.PINK)
             }
             Spacer(Modifier.height(12.dp))
-            T("Recurso Premium", 22f, true, S.TX)
+            T("Em breve no Premium", 22f, true, S.TX)
             T(reason, 16f, false, S.MU, Modifier.padding(top = 4.dp, bottom = 16.dp), center = true)
-            PinkButton("Ver planos Premium", Ico.Crown, Modifier.fillMaxWidth()) { c.close(); c.nav.goTab(Tab.Premium) }
+            PinkButton(if (c.app.waitlist) "Você já está na lista" else "Entrar na lista de espera", Ico.Crown, Modifier.fillMaxWidth()) { c.app.joinWaitlist(); c.close(); c.toast("Você está na lista!") }
             Spacer(Modifier.height(8.dp))
             GhostButton("Agora não", modifier = Modifier.fillMaxWidth()) { c.close() }
         }

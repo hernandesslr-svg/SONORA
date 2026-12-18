@@ -516,7 +516,6 @@ private fun Perk(icon: androidx.compose.ui.graphics.vector.ImageVector, title: S
 
 @Composable
 fun PremiumScreen(c: Ctx) {
-    var plan by remember { mutableStateOf("Mensal") }
     Page(glow = true) {
         TopBar { TopActions(c) }
         Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -525,14 +524,17 @@ fun PremiumScreen(c: Ctx) {
                 T("SONORA ", 40f, true, S.TX)
                 T("Premium", 40f, true, S.PINK, italic = true)
             }
-            T(if (c.app.premium) "Você é Premium. Aproveite sem limites!" else "Música sem limites, do seu jeito.", 18f, false, Color(0xFFE6E0EE), center = true)
+            Box(modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(PinkBrush).padding(horizontal = 14.dp, vertical = 4.dp)) {
+                T("EM BREVE", 13f, true, Color.White)
+            }
+            T("Por enquanto o SONORA é grátis e sem anúncios.", 17f, false, Color(0xFFE6E0EE), Modifier.padding(top = 12.dp, start = 24.dp, end = 24.dp), center = true)
             Box(
-                modifier = Modifier.fillMaxWidth().height(200.dp).background(Brush.radialGradient(listOf(Color(0x55FF2E93), Color.Transparent))),
+                modifier = Modifier.fillMaxWidth().height(170.dp).background(Brush.radialGradient(listOf(Color(0x55FF2E93), Color.Transparent))),
                 contentAlignment = Alignment.Center
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Ic(Ico.Wave, 64.dp, Color(0x66FF2E93))
-                    Ic(Ico.Headphones, 130.dp, S.PINK)
+                    Ic(Ico.Headphones, 110.dp, S.PINK)
                     Ic(Ico.Wave, 64.dp, Color(0x66FF2E93))
                 }
             }
@@ -541,62 +543,26 @@ fun PremiumScreen(c: Ctx) {
             modifier = Modifier.padding(horizontal = 14.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
                 .background(Color(0xCC160C20)).border(1.dp, S.LN, RoundedCornerShape(20.dp)).padding(horizontal = 14.dp, vertical = 8.dp)
         ) {
-            Perk(Ico.NoAds, "Ouça sem anúncios", "Música contínua, sem interrupções.")
-            Perk(Ico.Download, "Baixe suas músicas", "Ouça offline, onde e quando quiser.")
-            Perk(Ico.Wave, "Áudio de alta qualidade", "Som nítido e imersivo (até 320 kbps).")
-            Perk(Ico.Infinity, "Acesso ilimitado", "Milhões de músicas, playlists e rádios.")
-            Perk(Ico.PlaylistAdd, "Recursos exclusivos", "Playlists personalizadas, lançamentos antecipados e mais.")
+            T("O que vem por aí", 15f, true, S.MU, Modifier.padding(top = 8.dp, start = 4.dp))
+            Perk(Ico.Download, "Músicas offline", "Baixe e ouça sem internet.")
+            Perk(Ico.Wave, "Áudio de alta qualidade", "Som mais nítido.")
+            Perk(Ico.PlaylistAdd, "Recursos exclusivos", "Novidades antes de todo mundo.")
         }
         Spacer(Modifier.height(18.dp))
-        if (c.app.premium) {
+        if (c.app.waitlist) {
             Column(
-                modifier = Modifier.padding(horizontal = 14.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).border(1.5.dp, S.PINK, RoundedCornerShape(18.dp)).padding(16.dp)
+                modifier = Modifier.padding(horizontal = 14.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).border(1.5.dp, S.PINK, RoundedCornerShape(18.dp)).padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                T("Plano ${c.app.plan}", 20f, true, S.TX)
-                T(if (c.app.plan == "Anual") "R$ 149,90 por ano · renova automaticamente" else "R$ 19,90 por mês · renova automaticamente", 15f, false, S.MU)
-                Spacer(Modifier.height(14.dp))
-                GhostButton("Cancelar assinatura", modifier = Modifier.fillMaxWidth()) {
-                    c.app.premium = false
-                    c.app.save()
-                    c.toast("Assinatura cancelada")
-                }
+                T("Você está na lista de espera", 18f, true, S.TX, center = true)
+                T("Avisamos quando o Premium abrir.", 15f, false, S.MU, Modifier.padding(top = 4.dp), center = true)
             }
         } else {
-            Row(modifier = Modifier.padding(horizontal = 14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf(Triple("Mensal", "R$ 19,90", "/mês"), Triple("Anual", "R$ 149,90", "/ano")).forEach { (name, price, per) ->
-                    val on = plan == name
-                    Box(modifier = Modifier.weight(1f)) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(18.dp))
-                                .background(if (on) Color(0x1FFF2E93) else Color(0xFF130E1B))
-                                .border(if (on) 1.5.dp else 1.dp, if (on) S.PINK else S.LN, RoundedCornerShape(18.dp))
-                                .clickable { plan = name }.padding(start = 14.dp, end = 14.dp, top = 20.dp, bottom = 14.dp)
-                        ) {
-                            T("Plano $name", 16f, true, S.TX)
-                            Row(verticalAlignment = Alignment.Bottom) {
-                                T(price, 24f, true, S.TX)
-                                T(per, 14f, false, S.TX, Modifier.padding(start = 3.dp, bottom = 3.dp))
-                            }
-                            T(if (name == "Anual") "Economize 37%" else "Cancele quando quiser.", 13f, false, S.MU)
-                        }
-                        Box(modifier = Modifier.padding(start = 14.dp).clip(RoundedCornerShape(8.dp)).background(S.PINK).padding(horizontal = 10.dp, vertical = 3.dp)) {
-                            T(if (name == "Mensal") "Mais popular" else "Melhor preço", 12f, true, Color.White)
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            PinkButton("Assinar SONORA Premium", Ico.Crown, Modifier.padding(horizontal = 14.dp).fillMaxWidth()) { c.sheet("subscribe", plan) }
-            Row(modifier = Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.Center) {
-                T("Já tem uma assinatura?  ", 16f, false, Color(0xFFE6E0EE))
-                Box(modifier = Modifier.clickable {
-                    if (c.app.hadPremium) {
-                        c.app.premium = true
-                        c.app.save()
-                        c.toast("Assinatura restaurada")
-                    } else c.toast("Nenhuma assinatura encontrada neste aparelho.")
-                }) { T("Restaurar compra", 16f, true, S.PINK) }
+            PinkButton("Entrar na lista de espera", Ico.Crown, Modifier.padding(horizontal = 14.dp).fillMaxWidth()) {
+                c.app.joinWaitlist()
+                c.toast("Você está na lista!")
             }
         }
+        Spacer(Modifier.height(16.dp))
     }
 }

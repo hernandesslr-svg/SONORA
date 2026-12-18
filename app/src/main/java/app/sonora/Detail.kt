@@ -471,10 +471,10 @@ fun SettingsScreen(c: Ctx) {
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 T("PREMIUM", 12f, true, Color(0xFFFFE3A0))
-                T(if (c.app.premium) "Plano ${c.app.plan} ativo" else "Sem anúncios e áudio em alta qualidade", 19f, true, Color.White)
+                T(if (c.app.premium) "Plano ${c.app.plan} ativo" else "Em breve: offline e áudio em alta qualidade", 19f, true, Color.White)
                 Spacer(Modifier.height(10.dp))
                 Box(modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Color.White).padding(horizontal = 18.dp, vertical = 9.dp)) {
-                    T(if (c.app.premium) "Gerenciar assinatura" else "Conhecer o Premium", 14f, true, Color(0xFF111111))
+                    T(if (c.app.premium) "Gerenciar assinatura" else "Lista de espera", 14f, true, Color(0xFF111111))
                 }
             }
             Ic(Ico.CrownF, 54.dp, Color(0x66FFE3A0))

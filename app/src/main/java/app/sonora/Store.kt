@@ -15,6 +15,9 @@ class UserPlaylist(val id: String, name: String, ids: List<String>) {
 }
 
 // Tudo que o usuário faz no app (curtir, seguir, criar playlist...) fica salvo no aparelho.
+// Anúncios entre as músicas: desligados até existir anúncio de verdade.
+const val ADS_ENABLED = false
+
 class AppState(private val ctx: Context) {
     private val prefs = ctx.getSharedPreferences("sonora", Context.MODE_PRIVATE)
     // Contas ficam só neste aparelho (app de teste, sem servidor). A senha é guardada com hash + sal.
@@ -25,6 +28,8 @@ class AppState(private val ctx: Context) {
 
     var name by mutableStateOf("João")
     var premium by mutableStateOf(false)
+    var waitlist by mutableStateOf(false)
+    fun joinWaitlist() { if (waitlist) return; waitlist = true; pendingPings.add("/waitlist"); save() }
     var hadPremium by mutableStateOf(false)
     var plan by mutableStateOf("Mensal")
     var quality by mutableStateOf("Normal")
@@ -105,7 +110,8 @@ class AppState(private val ctx: Context) {
         try {
             val o = JSONObject(raw)
             name = o.optString("name", "João")
-            premium = o.optBoolean("premium")
+            premium = false // Premium ainda não existe de verdade: ninguém começa com ele
+            waitlist = o.optBoolean("waitlist", false)
             hadPremium = o.optBoolean("hadPremium")
             plan = o.optString("plan", "Mensal")
             quality = o.optString("quality", "Normal"); clipsMuted = o.optBoolean("clipsMuted", false); wifiOnly = o.optBoolean("wifiOnly", false); shareListening = o.optBoolean("shareListening", true); hideExplicit = o.optBoolean("hideExplicit", false); resumeLast = o.optBoolean("resumeLast", true); autoplaySimilar = o.optBoolean("autoplaySimilar", true); textSize = o.optString("textSize", "Normal"); showBanners = o.optBoolean("showBanners", true); dataSaver = o.optBoolean("dataSaver", false); eqPreset = o.optString("eqPreset", "Desligado"); applyLook(); Catalog.hideExplicitState.value = hideExplicit
@@ -178,7 +184,7 @@ class AppState(private val ctx: Context) {
         if (!loggedIn) return
         val o = JSONObject()
         o.put("name", name)
-        o.put("premium", premium)
+        o.put("premium", premium); o.put("waitlist", waitlist)
         o.put("hadPremium", hadPremium)
         o.put("plan", plan)
         o.put("quality", quality); o.put("clipsMuted", clipsMuted); o.put("wifiOnly", wifiOnly); o.put("shareListening", shareListening); o.put("hideExplicit", hideExplicit); o.put("resumeLast", resumeLast); o.put("autoplaySimilar", autoplaySimilar); o.put("textSize", textSize); o.put("showBanners", showBanners); o.put("dataSaver", dataSaver); o.put("eqPreset", eqPreset)
@@ -570,7 +576,7 @@ class AppState(private val ctx: Context) {
 
     fun reset() {
         artistGenre = "Pop"; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
-        premium = false; plan = "Mensal"; quality = "Normal"; clipsMuted = false; wifiOnly = false; shareListening = true; hideExplicit = false; resumeLast = true; autoplaySimilar = true; textSize = "Normal"; showBanners = true; dataSaver = false; eqPreset = "Desligado"; TextScale.v.value = 1f; Remote.dataSaver = false; Catalog.hideExplicitState.value = false; unread = 0
+        premium = false; waitlist = false; plan = "Mensal"; quality = "Normal"; clipsMuted = false; wifiOnly = false; shareListening = true; hideExplicit = false; resumeLast = true; autoplaySimilar = true; textSize = "Normal"; showBanners = true; dataSaver = false; eqPreset = "Desligado"; TextScale.v.value = 1f; Remote.dataSaver = false; Catalog.hideExplicitState.value = false; unread = 0
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
         followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); pendingPings.clear(); myListeners = 0; myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0; token = ""; uid = ""; synced.clear(); pendingDel.clear()
         save()
@@ -636,7 +642,7 @@ class AppState(private val ctx: Context) {
     // Limpa tudo da memória (a conta atual continua guardada no aparelho).
     private fun wipe() {
         accountType = ""; artistGenre = "Pop"; gender = "o"; about = ""; photo = ""; photoSynced = ""; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
-        name = "João"; premium = false; hadPremium = false; plan = "Mensal"; quality = "Normal"; clipsMuted = false; wifiOnly = false; shareListening = true; hideExplicit = false; resumeLast = true; autoplaySimilar = true; textSize = "Normal"; showBanners = true; dataSaver = false; eqPreset = "Desligado"; TextScale.v.value = 1f; Remote.dataSaver = false; Catalog.hideExplicitState.value = false; unread = 0
+        name = "João"; premium = false; waitlist = false; hadPremium = false; plan = "Mensal"; quality = "Normal"; clipsMuted = false; wifiOnly = false; shareListening = true; hideExplicit = false; resumeLast = true; autoplaySimilar = true; textSize = "Normal"; showBanners = true; dataSaver = false; eqPreset = "Desligado"; TextScale.v.value = 1f; Remote.dataSaver = false; Catalog.hideExplicitState.value = false; unread = 0
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
         followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); pendingPings.clear(); myListeners = 0; myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0; token = ""; uid = ""; synced.clear(); pendingDel.clear()
         Catalog.remoteArtists.clear(); Catalog.remoteTracks.clear(); Catalog.remoteAlbums.clear(); Catalog.remotePosts.clear()
@@ -816,7 +822,7 @@ class Player(private val app: AppState) {
         } else engine.load(t.seed, 0f, f0)
         if (!t.live) { app.lastTrack = t.id; app.lastPos = 0; app.addRecent(t.id) }
         changes++
-        if (!app.premium && !t.live && changes % 4 == 0) {
+        if (ADS_ENABLED && !app.premium && !t.live && changes % 4 == 0) {
             adLeft = 5f
             playing = true
             engine.setPlaying(false)

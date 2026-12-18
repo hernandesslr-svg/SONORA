@@ -450,7 +450,7 @@ fun ProfileScreen(c: Ctx) {
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 T(if (a.premium) "Plano Premium ${a.plan}" else "Plano Grátis", 16f, true, S.TX)
-                T(if (a.premium) "Gerenciar assinatura" else "Conhecer o Premium", 14f, false, S.MU)
+                T(if (a.premium) "Gerenciar assinatura" else "Premium em breve · lista de espera", 14f, false, S.MU)
             }
             Ic(Ico.ChevR, 20.dp, S.MU)
         }

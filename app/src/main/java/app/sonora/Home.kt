@@ -156,10 +156,10 @@ fun HomeScreen(c: Ctx) {
             ) {
                 Box(modifier = Modifier.align(Alignment.CenterEnd)) { Ic(Ico.Crown, 90.dp, Color(0x40FFFFFF)) }
                 Column(modifier = Modifier.align(Alignment.CenterStart)) {
-                    T("PREMIUM", 12f, true, Color(0xFFFFD9A8))
-                    T("Sem anúncios, músicas offline", 22f, true, Color.White, Modifier.padding(top = 2.dp), maxLines = 2)
-                    T("Experimente o Premium", 14f, false, Color(0xFFFFE6C8), Modifier.padding(top = 2.dp, bottom = 12.dp))
-                    WhitePill("Conhecer o Premium")
+                    T("PREMIUM · EM BREVE", 12f, true, Color(0xFFFFD9A8))
+                    T("Músicas offline e áudio em alta qualidade", 22f, true, Color.White, Modifier.padding(top = 2.dp), maxLines = 2)
+                    T("Entre na lista de espera", 14f, false, Color(0xFFFFE6C8), Modifier.padding(top = 2.dp, bottom = 12.dp))
+                    WhitePill("Saiba mais")
                 }
             }
         }

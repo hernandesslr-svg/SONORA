@@ -243,6 +243,10 @@ small{color:#A29DAD;font-size:13px;line-height:1.5;display:block}</style></head>
       }
 
       // ── 1 play / 1 visualização por pessoa ──
+      if (path === "/waitlist" && m === "POST") {
+        await env.DB.prepare("INSERT OR IGNORE INTO waitlist (email, created) VALUES (?, ?)").bind(me.email, Date.now()).run();
+        return json({ ok: true });
+      }
       if (path.startsWith("/play/") && m === "POST") {
         const id = decodeURIComponent(path.slice(6));
         const r = await env.DB.prepare("INSERT OR IGNORE INTO plays (track_id, email) SELECT id, ? FROM tracks WHERE id = ?").bind(me.email, id).run();
