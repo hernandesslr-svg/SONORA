@@ -355,7 +355,8 @@ fun GenreGrid(c: Ctx) {
         Catalog.genres.chunked(4).forEach { row ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { g ->
-                    Art(Catalog.genreArt(g), Modifier.weight(1f).aspectRatio(1.5f).clickable { c.nav.open("genre", g) }, RoundedCornerShape(12.dp)) {
+                    Art(genreArtFor(c, g), Modifier.weight(1f).aspectRatio(1.5f).clickable { c.nav.open("genre", g) }, RoundedCornerShape(12.dp)) {
+                        Box(modifier = Modifier.matchParentSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Color(0xAA000000))))
                         T(g, 14.5f, true, Color.White, Modifier.align(Alignment.CenterStart).padding(start = 10.dp), maxLines = 1)
                     }
                 }

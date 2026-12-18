@@ -295,7 +295,7 @@ fun HomeScreen(c: Ctx) {
         Section("Categorias", onAll = { c.nav.open("list", "genres") }, all = "Ver tudo")
         LazyRow(contentPadding = pad, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(Catalog.genres) { g ->
-                Art(Catalog.genreArt(g), Modifier.width(108.dp).height(130.dp).clickable { c.nav.open("genre", g) }, CardShape) {
+                Art(genreArtFor(c, g), Modifier.width(108.dp).height(130.dp).clickable { c.nav.open("genre", g) }, CardShape) {
                     Box(modifier = Modifier.matchParentSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0x99000000))))
                     Ic(Ico.Note, 30.dp, Color(0xCCFFFFFF), )
                     T(g, 17f, true, Color.White, Modifier.align(Alignment.BottomStart).padding(10.dp), maxLines = 1)

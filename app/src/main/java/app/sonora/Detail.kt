@@ -261,7 +261,8 @@ fun GenreScreen(c: Ctx, genre: String) {
     val artists = Catalog.allArtists.filter { it.genre == genre }
     Page(glow = true) {
         DetailBar(c, "")
-        Art(Catalog.genreArt(genre), Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(140.dp), RoundedCornerShape(20.dp)) {
+        Art(genreArtFor(c, genre), Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(140.dp), RoundedCornerShape(20.dp)) {
+            Box(modifier = Modifier.matchParentSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Color(0xAA000000))))
             T(genre, 36f, true, Color.White, Modifier.align(Alignment.BottomStart).padding(16.dp))
         }
         Row(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

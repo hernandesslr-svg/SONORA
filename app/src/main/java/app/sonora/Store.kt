@@ -41,6 +41,7 @@ class AppState(private val ctx: Context) {
     val synced = mutableStateListOf<String>()
     val pendingDel = mutableStateListOf<String>()
     private var pushing = false
+    private var photoSynced = ""
     val trackPlays = mutableStateMapOf<String, Int>()
     val playedTracks = mutableStateListOf<String>()
     var lastTrack by mutableStateOf("")
@@ -93,7 +94,7 @@ class AppState(private val ctx: Context) {
             unread = o.optInt("unread", 0)
             accountType = o.optString("accountType", "")
             artistGenre = o.optString("artistGenre", "Pop")
-            gender = o.optString("gender", "o"); about = o.optString("about", ""); photo = o.optString("photo", "")
+            gender = o.optString("gender", "o"); about = o.optString("about", ""); photo = o.optString("photo", ""); photoSynced = o.optString("photoSynced", "")
             if (photo.isNotEmpty() && !java.io.File(photo).exists()) photo = ""
             val mt = o.optJSONArray("myTracks")
             if (mt != null) for (i in 0 until mt.length()) {
@@ -164,7 +165,7 @@ class AppState(private val ctx: Context) {
         o.put("unread", unread)
         o.put("accountType", accountType)
         o.put("artistGenre", artistGenre)
-        o.put("gender", gender); o.put("about", about); o.put("photo", photo)
+        o.put("gender", gender); o.put("about", about); o.put("photo", photo); o.put("photoSynced", photoSynced)
         val mt = JSONArray()
         myTracks.forEach { t ->
             val to = JSONObject()
@@ -382,10 +383,17 @@ class AppState(private val ctx: Context) {
         val albums = myAlbums.filter { ("al:" + it.id) !in synced }
         val posts = myPosts.filter { it.id !in synced && it.video.isNotEmpty() && !it.video.startsWith("http") }
         val dels = pendingDel.toList()
-        if (tracks.isEmpty() && albums.isEmpty() && posts.isEmpty() && dels.isEmpty()) return
+        val ph = photo
+        val photoDirty = ph != photoSynced && (ph.isEmpty() || java.io.File(ph).exists())
+        if (tracks.isEmpty() && albums.isEmpty() && posts.isEmpty() && dels.isEmpty() && !photoDirty) return
         pushing = true
+        val tyNow = accountType; val gNow = artistGenre; val nmNow = name
         Remote.io.execute {
             try {
+                if (photoDirty) {
+                    val pk = if (ph.isEmpty()) "" else (Remote.upload(tk, "image", java.io.File(ph)) ?: "?")
+                    if (pk != "?" && Remote.ok("POST", "/type", tk, JSONObject().put("type", tyNow).put("genre", gNow).put("name", nmNow).put("photo_key", pk).toString())) Remote.onMain { photoSynced = ph; save() }
+                }
                 for (code in dels) {
                     val path = when (code.substring(0, 2)) { "t:" -> "/tracks/"; "a:" -> "/albums/"; else -> "/posts/" } + code.substring(2)
                     if (Remote.ok("DELETE", path, tk)) Remote.onMain { pendingDel.remove(code); save() }
@@ -453,7 +461,9 @@ class AppState(private val ctx: Context) {
                 val a = ar.getJSONObject(i)
                 val u = a.optString("uid")
                 if (u == me) continue
-                artists.add(Artist("r_" + u, a.optString("name"), a.optString("genre", "Pop"), (u.hashCode() and 0x7fffffff) % ARTS.size, "Artista no SONORA.", "0"))
+                val pp = cover(a.optString("photo_key"))
+                val av = if (pp.isNotEmpty()) CoverStore.artFor(pp) - 1 else (u.hashCode() and 0x7fffffff) % ARTS.size
+                artists.add(Artist("r_" + u, a.optString("name"), a.optString("genre", "Pop"), av, "Artista no SONORA.", "0"))
             }
             Remote.onMain {
                 // O que é meu e não está neste aparelho (outro celular, app reinstalado) volta para cá.
@@ -548,7 +558,7 @@ class AppState(private val ctx: Context) {
 
     // Limpa tudo da memória (a conta atual continua guardada no aparelho).
     private fun wipe() {
-        accountType = ""; artistGenre = "Pop"; gender = "o"; about = ""; photo = ""; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
+        accountType = ""; artistGenre = "Pop"; gender = "o"; about = ""; photo = ""; photoSynced = ""; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
         name = "João"; premium = false; hadPremium = false; plan = "Mensal"; quality = "Normal"; unread = 0
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
         followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0; token = ""; uid = ""; synced.clear(); pendingDel.clear()

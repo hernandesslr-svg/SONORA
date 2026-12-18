@@ -131,6 +131,12 @@ fun PublishBtn(c: Ctx) {
     ) { Ic(Ico.Plus, 22.dp, Color.White) }
 }
 
+// Foto da categoria: a capa da música mais ouvida do gênero (se não houver, o gradiente).
+fun genreArtFor(c: Ctx, g: String): Int {
+    val t = Catalog.allTracks.filter { it.genre == g && !it.live && it.art >= 1000 }.maxByOrNull { c.app.playsOf(it) }
+    return t?.art ?: Catalog.genreArt(g)
+}
+
 // Ações do topo das abas: [+ só artista, só na aba Mix] sino e foto do perfil.
 @Composable
 fun TopActions(c: Ctx, plus: Boolean = false, bell: Boolean = false) {
