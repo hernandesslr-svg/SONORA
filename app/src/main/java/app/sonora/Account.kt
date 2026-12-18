@@ -290,13 +290,14 @@ fun MixGrid(c: Ctx, posts: List<Post>, own: Boolean) {
     }
 }
 
+// Primeiro quadro do clipe (e a duração), para mostrar como foto.
 @Composable
-private fun MixCard(c: Ctx, p: Post, own: Boolean, modifier: Modifier) {
-    val info by androidx.compose.runtime.produceState<Pair<ImageBitmap?, Int>>(Pair(null, 0), p.video) {
+fun clipThumb(video: String): androidx.compose.runtime.State<Pair<ImageBitmap?, Int>> =
+    androidx.compose.runtime.produceState<Pair<ImageBitmap?, Int>>(Pair(null, 0), video) {
         value = withContext(Dispatchers.IO) {
             try {
                 val r = MediaMetadataRetriever()
-                if (p.video.startsWith("http")) r.setDataSource(p.video, HashMap<String, String>()) else r.setDataSource(p.video)
+                if (video.startsWith("http")) r.setDataSource(video, HashMap<String, String>()) else r.setDataSource(video)
                 val d = ((r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000L).toInt()
                 val f = r.getFrameAtTime(0)
                 r.release()
@@ -304,6 +305,10 @@ private fun MixCard(c: Ctx, p: Post, own: Boolean, modifier: Modifier) {
             } catch (_: Exception) { Pair(null, 0) }
         }
     }
+
+@Composable
+private fun MixCard(c: Ctx, p: Post, own: Boolean, modifier: Modifier) {
+    val info by clipThumb(p.video)
     val shape = RoundedCornerShape(16.dp)
     Box(modifier = modifier.aspectRatio(0.72f).clip(shape).background(Color(0xFF17151C)).border(1.dp, S.LN, shape).clickable { c.nav.goTab(Tab.Mix) }) {
         val th = info.first

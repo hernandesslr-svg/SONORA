@@ -66,7 +66,7 @@ export default {
       // ── tudo que é público: o feed e os arquivos ──
       if (path === "/feed" && m === "GET") {
         const [artists, tracks, albums, posts] = await Promise.all([
-          env.DB.prepare("SELECT uid, name, genre, photo_key FROM accounts WHERE type = 'artist'").all(),
+          env.DB.prepare("SELECT uid, name, genre, photo_key, (SELECT COUNT(DISTINCT p.email) FROM plays p JOIN tracks t ON t.id = p.track_id WHERE t.owner = accounts.email AND p.email != accounts.email) AS listeners FROM accounts WHERE type = 'artist'").all(),
           env.DB.prepare("SELECT t.id, a.uid, t.title, t.genre, t.explicit, t.art, t.dur, t.moods, t.audio_key, t.cover_key, t.plays, t.created FROM tracks t JOIN accounts a ON a.email = t.owner ORDER BY t.created DESC LIMIT 500").all(),
           env.DB.prepare("SELECT l.id, a.uid, l.title, l.year, l.genre, l.art, l.cover_key, l.track_ids, l.created FROM albums l JOIN accounts a ON a.email = l.owner ORDER BY l.created DESC LIMIT 200").all(),
           env.DB.prepare("SELECT p.id, a.uid, p.kind, p.text, p.video_key, p.views, p.created FROM posts p JOIN accounts a ON a.email = p.owner ORDER BY p.created DESC LIMIT 300").all(),

@@ -343,7 +343,9 @@ fun HomeScreen(c: Ctx) {
                 items(clips) { p ->
                     val ar = Catalog.artist(p.artistId)
                     Column(modifier = Modifier.width(250.dp).clickable { c.nav.goTab(Tab.Mix) }) {
+                        val th by clipThumb(p.video)
                         Art((ar?.art ?: 0) + 2, Modifier.width(250.dp).height(141.dp), CardShape) {
+                            th.first?.let { bm -> androidx.compose.foundation.Image(bitmap = bm, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize()) }
                             Box(modifier = Modifier.matchParentSize().background(Color(0x33000000)))
                             PlayBadge(40.dp, Modifier.align(Alignment.Center))
                         }

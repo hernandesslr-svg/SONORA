@@ -40,6 +40,9 @@ class AppState(private val ctx: Context) {
     var uid by mutableStateOf("")
     val synced = mutableStateListOf<String>()
     val pendingDel = mutableStateListOf<String>()
+    // Ouvidas e visualizações ainda não avisadas ao servidor (tentam de novo até dar certo).
+    val pendingPings = mutableStateListOf<String>()
+    var myListeners by mutableStateOf(0)
     private var pushing = false
     private var photoSynced = ""
     val trackPlays = mutableStateMapOf<String, Int>()
@@ -112,7 +115,9 @@ class AppState(private val ctx: Context) {
             if (tpo != null) tpo.keys().forEach { k -> trackPlays[k] = tpo.optInt(k, 0) }
             lastTrack = o.optString("lastTrack", ""); lastPos = o.optInt("lastPos", 0)
             token = o.optString("token", ""); uid = o.optString("uid", "")
-            synced.addAll(strings(o.optJSONArray("synced"))); pendingDel.addAll(strings(o.optJSONArray("pendingDel")))
+            synced.addAll(strings(o.optJSONArray("synced"))); pendingDel.addAll(strings(o.optJSONArray("pendingDel"))); pendingPings.addAll(strings(o.optJSONArray("pendingPings")))
+            val wso = o.optJSONObject("watchSecs")
+            if (wso != null) wso.keys().forEach { k -> watchSecs[k] = wso.optInt(k, 0) }
             val mp = o.optJSONArray("myPosts")
             if (mp != null) for (i in 0 until mp.length()) {
                 val p = mp.getJSONObject(i)
@@ -189,7 +194,8 @@ class AppState(private val ctx: Context) {
         o.put("trackPlays", tpj)
         o.put("lastTrack", lastTrack); o.put("lastPos", lastPos)
         o.put("token", token); o.put("uid", uid)
-        o.put("synced", JSONArray(synced.toList())); o.put("pendingDel", JSONArray(pendingDel.toList()))
+        o.put("synced", JSONArray(synced.toList())); o.put("pendingDel", JSONArray(pendingDel.toList())); o.put("pendingPings", JSONArray(pendingPings.toList()))
+        val wsj = JSONObject(); watchSecs.forEach { (k, v) -> wsj.put(k, v) }; o.put("watchSecs", wsj)
         val mp = JSONArray()
         myPosts.forEach { p ->
             val po = JSONObject()
@@ -230,7 +236,7 @@ class AppState(private val ctx: Context) {
         Catalog.extra.clear()
         Catalog.extraAlbums.clear()
         if (isArtist || myTracks.isNotEmpty()) {
-            Catalog.me = Artist("me", name, artistGenre, avatarIndex, if (about.isBlank()) "Artista no SONORA." else about, "0")
+            Catalog.me = Artist("me", name, artistGenre, avatarIndex, if (about.isBlank()) "Artista no SONORA." else about, countText(myListeners))
             Catalog.extra.addAll(myTracks)
             Catalog.extraAlbums.addAll(myAlbums)
         } else Catalog.me = null
@@ -383,13 +389,15 @@ class AppState(private val ctx: Context) {
         val albums = myAlbums.filter { ("al:" + it.id) !in synced }
         val posts = myPosts.filter { it.id !in synced && it.video.isNotEmpty() && !it.video.startsWith("http") }
         val dels = pendingDel.toList()
+        val pings = pendingPings.toList()
         val ph = photo
         val photoDirty = ph != photoSynced && (ph.isEmpty() || java.io.File(ph).exists())
-        if (tracks.isEmpty() && albums.isEmpty() && posts.isEmpty() && dels.isEmpty() && !photoDirty) return
+        if (tracks.isEmpty() && albums.isEmpty() && posts.isEmpty() && dels.isEmpty() && pings.isEmpty() && !photoDirty) return
         pushing = true
         val tyNow = accountType; val gNow = artistGenre; val nmNow = name
         Remote.io.execute {
             try {
+                for (pth in pings) if (Remote.ok("POST", pth, tk)) Remote.onMain { pendingPings.remove(pth); save() }
                 if (photoDirty) {
                     val pk = if (ph.isEmpty()) "" else (Remote.upload(tk, "image", java.io.File(ph)) ?: "?")
                     if (pk != "?" && Remote.ok("POST", "/type", tk, JSONObject().put("type", tyNow).put("genre", gNow).put("name", nmNow).put("photo_key", pk).toString())) Remote.onMain { photoSynced = ph; save() }
@@ -457,17 +465,19 @@ class AppState(private val ctx: Context) {
                 pl.add(RP(p.getString("id"), p.optString("uid"), p.optString("kind"), p.optString("text"), Remote.fileUrl(p.getString("video_key")), p.optInt("views"), p.optLong("created")))
             }
             val artists = ArrayList<Artist>()
+            var myL = 0
             if (ar != null) for (i in 0 until ar.length()) {
                 val a = ar.getJSONObject(i)
                 val u = a.optString("uid")
-                if (u == me) continue
+                if (u == me) { myL = a.optInt("listeners"); continue }
                 val pp = cover(a.optString("photo_key"))
                 val av = if (pp.isNotEmpty()) CoverStore.artFor(pp) - 1 else (u.hashCode() and 0x7fffffff) % ARTS.size
-                artists.add(Artist("r_" + u, a.optString("name"), a.optString("genre", "Pop"), av, "Artista no SONORA.", "0"))
+                artists.add(Artist("r_" + u, a.optString("name"), a.optString("genre", "Pop"), av, "Artista no SONORA.", countText(a.optInt("listeners"))))
             }
             Remote.onMain {
                 // O que é meu e não está neste aparelho (outro celular, app reinstalado) volta para cá.
                 var changed = false
+                if (myL != myListeners) { myListeners = myL; changed = true }
                 for (t in tl) if (t.uid == me && me.isNotEmpty()) {
                     if (("t:" + t.id) in gone) continue
                     if (myTracks.none { it.id == t.id }) {
@@ -527,7 +537,7 @@ class AppState(private val ctx: Context) {
         playedTracks.add(id)
         trackPlays[id] = (trackPlays[id] ?: 0) + 1
         save()
-        pingServer("/play/$id")
+        pendingPings.add("/play/$id"); save(); pushPending()
     }
 
     fun publishPost(kind: String, text: String, trackId: String?, video: String = "") {
@@ -538,13 +548,13 @@ class AppState(private val ctx: Context) {
 
     fun removePost(id: String) { myPosts.removeAll { it.id == id }; clipViews.remove(id); viewedClips.remove(id); watchSecs.remove(id); queueDelete("p:" + id); save() }
     // Uma visualização por usuário, só depois de 1 minuto assistido.
-    fun addView(id: String) { if (viewedClips.contains(id)) return; viewedClips.add(id); clipViews[id] = (clipViews[id] ?: 0) + 1; save(); pingServer("/view/$id") }
+    fun addView(id: String) { if (viewedClips.contains(id)) return; viewedClips.add(id); clipViews[id] = (clipViews[id] ?: 0) + 1; pendingPings.add("/view/$id"); save(); pushPending() }
 
     fun reset() {
         artistGenre = "Pop"; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
         premium = false; plan = "Mensal"; quality = "Normal"; unread = 0
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
-        followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0; token = ""; uid = ""; synced.clear(); pendingDel.clear()
+        followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); pendingPings.clear(); myListeners = 0; myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0; token = ""; uid = ""; synced.clear(); pendingDel.clear()
         save()
     }
 
@@ -561,7 +571,7 @@ class AppState(private val ctx: Context) {
         accountType = ""; artistGenre = "Pop"; gender = "o"; about = ""; photo = ""; photoSynced = ""; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
         name = "João"; premium = false; hadPremium = false; plan = "Mensal"; quality = "Normal"; unread = 0
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
-        followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0; token = ""; uid = ""; synced.clear(); pendingDel.clear()
+        followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); pendingPings.clear(); myListeners = 0; myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0; token = ""; uid = ""; synced.clear(); pendingDel.clear()
         Catalog.remoteArtists.clear(); Catalog.remoteTracks.clear(); Catalog.remoteAlbums.clear(); Catalog.remotePosts.clear()
     }
 
