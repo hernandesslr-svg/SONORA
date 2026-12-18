@@ -484,8 +484,7 @@ fun SettingsScreen(c: Ctx) {
             SetItem(Ico.User, "Conta e segurança", "Perfil, senha e tipo de conta") { c.nav.open("setacc") }
             SetItem(Ico.Lock, "Privacidade", "Suas ouvidas e conteúdo explícito") { c.nav.open("setpriv") }
             SetItem(Ico.Headphones, "Reprodução", "Qualidade, sono e clipes") { c.nav.open("setplay") }
-            SetItem(Ico.ArrowDown, "Dados e armazenamento", "Wi-Fi e arquivos temporários") { c.nav.open("setdata") }
-            SetItem(Ico.Note, "Sobre o SONORA", "Versão ${BuildConfig.VERSION_NAME}", last = true) { c.sheet("privacy") }
+            SetItem(Ico.ArrowDown, "Dados e armazenamento", "Wi-Fi e arquivos temporários", last = true) { c.nav.open("setdata") }
         }
         Spacer(Modifier.height(18.dp))
         Box(
@@ -533,10 +532,9 @@ fun SettingsSub(c: Ctx, kind: String) {
                 SetTitle("Privacidade")
                 SetGroup {
                     SetSwitch("Contar minhas ouvidas", "Desligue para ouvir sem entrar nos números dos artistas", c.app.shareListening) { c.app.shareListening = it; c.app.save() }
-                    SetSwitch("Ocultar conteúdo explícito", "Esconde músicas marcadas como explícitas", c.app.hideExplicit) {
+                    SetSwitch("Ocultar conteúdo explícito", "Esconde músicas marcadas como explícitas", c.app.hideExplicit, last = true) {
                         c.app.hideExplicit = it; Catalog.hideExplicitState.value = it; c.app.save()
                     }
-                    SetItem(Ico.Eye, "O que o SONORA guarda", "Leia em poucas linhas", last = true) { c.sheet("privacy") }
                 }
             }
             "setplay" -> {
@@ -550,7 +548,6 @@ fun SettingsSub(c: Ctx, kind: String) {
                 }
                 SetTitle("Ao tocar")
                 SetGroup {
-                    SetSwitch("Continuar de onde parei", "Deixa pronta a última música", c.app.resumeLast) { c.app.resumeLast = it; c.app.save() }
                     SetSwitch("Clipes do Mix sem som", "Você liga o som em cada clipe", c.app.clipsMuted, last = true) { c.app.clipsMuted = it; c.app.save() }
                 }
                 SetTitle("Temporizador de sono")
@@ -569,31 +566,15 @@ fun SettingsSub(c: Ctx, kind: String) {
             }
             else -> {
                 DetailBar(c, "Dados e armazenamento")
-                SetTitle("Armazenamento")
                 var cacheMb by remember { mutableStateOf(Remote.cacheSize() / 1048576) }
-                val ss = RoundedCornerShape(18.dp)
-                Column(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(ss).background(S.CARD).border(1.dp, S.LN, ss).padding(16.dp)) {
-                    Row { T("Arquivos temporários", 15f, false, S.TX, Modifier.weight(1f)); T("$cacheMb MB", 15f, false, S.MU) }
-                    Spacer(Modifier.height(6.dp))
-                    T("Músicas e clipes baixados para ouvir.", 13f, false, S.MU)
-                    Spacer(Modifier.height(14.dp))
-                    Box(modifier = Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, S.LN, RoundedCornerShape(22.dp)).clickable { Remote.clearCache(); cacheMb = 0; c.toast("Arquivos temporários apagados") }, contentAlignment = Alignment.Center) {
-                        T("Limpar arquivos temporários", 15f, false, S.TX)
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
+                SetTitle("Envio")
                 SetGroup {
                     SetSwitch("Enviar só no Wi-Fi", "Músicas, álbuns e clipes que você publica", c.app.wifiOnly, last = true) { c.app.wifiOnly = it; c.app.save() }
                 }
-                Spacer(Modifier.height(12.dp))
-                var more by remember { mutableStateOf(false) }
+                SetTitle("Armazenamento")
                 SetGroup {
-                    SetItem(Ico.Gear, "Mais opções", if (more) "Toque para esconder" else "Limpar buscas, histórico e downloads", last = !more) { more = !more }
-                    if (more) {
-                        SetItem(Ico.Clock, "Limpar buscas recentes") { c.app.searches.clear(); c.app.save(); c.toast("Buscas apagadas") }
-                        SetItem(Ico.Queue, "Limpar histórico de reprodução") { c.app.recents.clear(); c.app.save(); c.toast("Histórico apagado") }
-                        SetItem(Ico.ArrowDown, "Remover todos os downloads", last = true) { c.app.downloads.clear(); c.app.save(); c.toast("Downloads removidos") }
-                    }
+                    SetItem(Ico.ArrowDown, "Limpar arquivos temporários", "$cacheMb MB de músicas e clipes baixados") { Remote.clearCache(); cacheMb = 0; c.toast("Arquivos temporários apagados") }
+                    SetItem(Ico.Trash, "Remover todos os downloads", last = true) { c.app.downloads.clear(); c.app.save(); c.toast("Downloads removidos") }
                 }
             }
         }
