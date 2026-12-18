@@ -544,15 +544,10 @@ fun PublishScreen(c: Ctx, start: String = "Música") {
         return
     }
     Page(glow = true) {
-        DetailBar(c, "Publicar")
+        DetailBar(c, when (tab) { "Álbum" -> "Criar álbum"; "Mix" -> "Adicionar ao Mix"; else -> "Adicionar música" })
         if (!c.app.isArtist) {
             T("Só contas de artista podem publicar. Escolha “Artista” ao criar a conta.", 16f, false, S.MU, Modifier.padding(24.dp), center = true)
             return@Page
-        }
-        ChipRow {
-            PinkChip("Música", tab == "Música", Ico.Note) { tab = "Música" }
-            PinkChip("Álbum", tab == "Álbum", Ico.Disc) { tab = "Álbum" }
-            PinkChip("Clipe no Mix", tab == "Mix", Ico.Wave) { tab = "Mix" }
         }
         if (tab == "Álbum") {
             Label("Capa")
