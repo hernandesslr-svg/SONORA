@@ -247,17 +247,17 @@ fun HomeScreen(c: Ctx) {
             }
         }
 
-        // Convite para quem faz música
-        Row(
+        // Convite para quem faz música (só para quem ainda não é artista)
+        if (!c.app.isArtist) Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp).fillMaxWidth().clip(CardShape).background(S.CARD).border(1.dp, S.LN, CardShape)
-                .clickable { if (c.app.isArtist) c.nav.open("publish", "Álbum") else c.sheet("beartist") }.padding(16.dp),
+                .clickable { c.sheet("beartist") }.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(modifier = Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(PinkBrush), contentAlignment = Alignment.Center) { Ic(Ico.Mic, 28.dp, Color.White) }
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
-                T(if (c.app.isArtist) "Publique seu próximo álbum" else "Você faz música?", 17f, true, S.TX)
-                T(if (c.app.isArtist) "Reúna suas músicas em um álbum" else "Vire artista e publique no SONORA", 13f, false, S.MU)
+                T("Você faz música?", 17f, true, S.TX)
+                T("Vire artista e publique no SONORA", 13f, false, S.MU)
             }
             Ic(Ico.ChevR, 20.dp, S.MU)
         }
