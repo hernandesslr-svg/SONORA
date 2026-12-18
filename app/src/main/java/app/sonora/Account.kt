@@ -112,6 +112,52 @@ private fun TypePill(title: String, sub: String, icon: ImageVector, selected: Bo
     }
 }
 
+// Conta nova do Google: pergunta como a pessoa vai usar o app (igual ao "Criar conta").
+@Composable
+private fun GoogleSetup(c: Ctx, mail: String, nm: String, onBack: () -> Unit) {
+    var type by remember { mutableStateOf("user") }
+    var genre by remember { mutableStateOf("Pop") }
+    var gender by remember { mutableStateOf("o") }
+    var error by remember { mutableStateOf("") }
+    Box(modifier = Modifier.fillMaxSize()) {
+        Page {
+            Column(modifier = Modifier.padding(horizontal = 24.dp).padding(top = 40.dp, bottom = 30.dp)) {
+                Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Logo()
+                    T("Quase lá", 26f, true, S.TX, Modifier.padding(top = 18.dp), center = true)
+                    T(mail, 15f, false, S.MU, Modifier.padding(top = 4.dp), center = true)
+                }
+                T("Gênero", 13f, true, S.MU, Modifier.padding(start = 4.dp, top = 24.dp, bottom = 8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PinkChip("Feminino", gender == "f") { gender = "f" }
+                    PinkChip("Masculino", gender == "m") { gender = "m" }
+                    PinkChip("Outro", gender == "o") { gender = "o" }
+                }
+                T("Tipo de perfil", 13f, true, S.MU, Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TypePill("Usuário", "Só ouço", Ico.Headphones, type == "user", Modifier.weight(1f)) { type = "user" }
+                    TypePill("Artista", "Publico músicas", Ico.Mic, type == "artist", Modifier.weight(1f)) { type = "artist" }
+                }
+                T("Escolha agora. Depois não dá para trocar.", 13f, false, S.MU, Modifier.padding(start = 4.dp, top = 8.dp))
+                if (type == "artist") {
+                    T("Gênero principal", 13f, true, S.MU, Modifier.padding(start = 4.dp, top = 14.dp))
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Catalog.genres.forEach { g -> PinkChip(g, genre == g) { genre = g } }
+                    }
+                }
+                if (error.isNotEmpty()) T(error, 14f, true, S.RED, Modifier.padding(top = 6.dp, start = 4.dp))
+                Spacer(Modifier.height(20.dp))
+                PinkButton("Continuar", modifier = Modifier.fillMaxWidth()) {
+                    val r = c.app.googleSignIn(mail, nm, type, genre, gender)
+                    if (r == null) c.toast("Bem-vindo(a)!") else error = r
+                }
+                Spacer(Modifier.height(10.dp))
+                GhostButton("Voltar", modifier = Modifier.fillMaxWidth()) { onBack() }
+            }
+        }
+    }
+}
+
 @Composable
 fun AuthScreen(c: Ctx) {
     var mode by remember { mutableStateOf("Entrar") }
@@ -122,6 +168,7 @@ fun AuthScreen(c: Ctx) {
     var genre by remember { mutableStateOf("Pop") }
     var gender by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    var gSetup by remember { mutableStateOf<Pair<String, String>?>(null) }
     val create = mode == "Criar conta"
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val gLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -130,9 +177,13 @@ fun AuthScreen(c: Ctx) {
         try {
             val acc = com.google.android.gms.auth.api.signin.GoogleSignIn.getSignedInAccountFromIntent(res.data)
                 .getResult(com.google.android.gms.common.api.ApiException::class.java)
-            val r = c.app.googleSignIn(acc.email ?: "", acc.displayName ?: "")
-            error = r ?: ""
-            if (r == null) c.toast("Bem-vindo(a)!")
+            val gm = acc.email ?: ""; val gn = acc.displayName ?: ""
+            if (gm.isNotEmpty() && !c.app.hasAccount(gm)) gSetup = Pair(gm, gn)
+            else {
+                val r = c.app.googleSignIn(gm, gn)
+                error = r ?: ""
+                if (r == null) c.toast("Bem-vindo(a)!")
+            }
         } catch (e: com.google.android.gms.common.api.ApiException) {
             when (e.statusCode) {
                 12501 -> { }
@@ -170,6 +221,9 @@ fun AuthScreen(c: Ctx) {
             if (r == null) c.toast("Que bom te ver de novo!")
         }
     }
+
+    val gs = gSetup
+    if (gs != null) { GoogleSetup(c, gs.first, gs.second) { gSetup = null }; return }
 
     Box(modifier = Modifier.fillMaxSize().imePadding()) {
         Page {
