@@ -72,6 +72,7 @@ fun SheetHost(c: Ctx) {
         "deltrack" -> DeleteTrackModal(c, s.arg)
         "delalbum" -> DeleteAlbumModal(c, s.arg)
         "logout" -> LogoutModal(c)
+        "privacy" -> PrivacyModal(c)
         "confirmdel" -> ConfirmDeleteModal(c, s.arg)
         "post" -> PostMenu(c, s.arg)
         "mypost" -> MyPostMenu(c, s.arg)
@@ -269,6 +270,21 @@ private fun EditProfileSheet(c: Ctx) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PrivacyModal(c: Ctx) {
+    Modal(onDismiss = { c.close() }) {
+        T("Privacidade e dados", 22f, true, S.TX)
+        Spacer(Modifier.height(10.dp))
+        T("O que fica guardado na sua conta: e-mail, nome, foto, tipo de perfil e o que você publica (músicas, álbuns e clipes). A senha é guardada de forma protegida, nunca em texto aberto.", 15f, false, S.MU)
+        Spacer(Modifier.height(8.dp))
+        T("Curtidas, playlists, histórico e buscas ficam só neste aparelho.", 15f, false, S.MU)
+        Spacer(Modifier.height(8.dp))
+        T("Cada ouvida e cada visualização é contada uma vez por pessoa, para os artistas verem seus números. Para ouvir sem entrar nessa conta, desligue “Contar minhas ouvidas” em Configurações.", 15f, false, S.MU)
+        Spacer(Modifier.height(18.dp))
+        PinkButton("Entendi", modifier = Modifier.fillMaxWidth()) { c.close() }
     }
 }
 

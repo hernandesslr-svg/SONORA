@@ -465,11 +465,19 @@ fun SettingsScreen(c: Ctx) {
         }
         SetTitle("Conta")
         SetGroup {
+            var showMail by remember { mutableStateOf(false) }
             SetItem(Ico.Edit, "Editar perfil", "Nome e foto") { c.sheet("name") }
-            SetItem(Ico.User, "E-mail", c.app.email, chevron = false) { }
-            if (c.app.isArtist) SetItem(Ico.Note, "Tipo de conta", "Artista · ${c.app.artistGenre}", chevron = false) { }
-            else SetItem(Ico.Note, "Virar artista", "Publique suas músicas e clipes") { c.sheet("beartist") }
-            SetItem(Ico.Back, "Sair da conta", last = true) { c.sheet("logout") }
+            SetItem(Ico.User, "E-mail", if (showMail) c.app.email else maskMail(c.app.email), chevron = false) { showMail = !showMail }
+            if (c.app.isArtist) SetItem(Ico.Note, "Tipo de conta", "Artista · ${c.app.artistGenre}", last = true, chevron = false) { }
+            else SetItem(Ico.Note, "Virar artista", "Publique suas músicas e clipes", last = true) { c.sheet("beartist") }
+        }
+        SetTitle("Privacidade")
+        SetGroup {
+            SetSwitch("Contar minhas ouvidas", "Desligue para ouvir sem entrar nos números dos artistas", c.app.shareListening) { c.app.shareListening = it; c.app.save() }
+            SetSwitch("Ocultar conteúdo explícito", "Esconde músicas marcadas como explícitas", c.app.hideExplicit) {
+                c.app.hideExplicit = it; Catalog.hideExplicitState.value = it; c.app.save()
+            }
+            SetItem(Ico.Eye, "Privacidade e dados", "O que o SONORA guarda sobre você", last = true) { c.sheet("privacy") }
         }
         SetTitle("Reprodução")
         SetGroup {
@@ -488,16 +496,24 @@ fun SettingsScreen(c: Ctx) {
         }
         SetTitle("Dados e armazenamento")
         SetGroup {
+            var more by remember { mutableStateOf(false) }
             SetSwitch("Enviar só no Wi-Fi", "Músicas, álbuns e clipes que você publica", c.app.wifiOnly) { c.app.wifiOnly = it; c.app.save() }
-            var cacheMb by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(Remote.cacheSize() / 1048576) }
+            var cacheMb by remember { mutableStateOf(Remote.cacheSize() / 1048576) }
             SetItem(Ico.ArrowDown, "Limpar arquivos temporários", "Músicas e clipes baixados para ouvir · $cacheMb MB") { Remote.clearCache(); cacheMb = 0; c.toast("Arquivos temporários apagados") }
-            SetItem(Ico.Clock, "Limpar buscas recentes") { c.app.searches.clear(); c.app.save(); c.toast("Buscas apagadas") }
-            SetItem(Ico.Queue, "Limpar histórico de reprodução") { c.app.recents.clear(); c.app.save(); c.toast("Histórico apagado") }
-            SetItem(Ico.ArrowDown, "Remover todos os downloads", last = true) { c.app.downloads.clear(); c.app.save(); c.toast("Downloads removidos") }
+            SetItem(Ico.Gear, "Mais opções", if (more) "Toque para esconder" else "Limpar buscas, histórico e downloads", last = !more) { more = !more }
+            if (more) {
+                SetItem(Ico.Clock, "Limpar buscas recentes") { c.app.searches.clear(); c.app.save(); c.toast("Buscas apagadas") }
+                SetItem(Ico.Queue, "Limpar histórico de reprodução") { c.app.recents.clear(); c.app.save(); c.toast("Histórico apagado") }
+                SetItem(Ico.ArrowDown, "Remover todos os downloads", last = true) { c.app.downloads.clear(); c.app.save(); c.toast("Downloads removidos") }
+            }
         }
         SetTitle("Sobre")
         SetGroup {
             SetItem(Ico.Note, "SONORA", "Versão ${BuildConfig.VERSION_NAME}", last = true, chevron = false) { }
+        }
+        Spacer(Modifier.height(16.dp))
+        SetGroup {
+            SetItem(Ico.Back, "Sair da conta", last = true) { c.sheet("logout") }
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -585,4 +601,12 @@ private fun SetSwitch(title: String, sub: String, on: Boolean, last: Boolean = f
         )
     }
     if (!last) Box(modifier = Modifier.padding(start = 14.dp).fillMaxWidth().height(1.dp).background(S.LN))
+}
+
+// Esconde o e-mail: h••••@gmail.com
+private fun maskMail(e: String): String {
+    val at = e.indexOf("@")
+    if (at <= 0) return "••••••"
+    val local = e.substring(0, at)
+    return local.take(1) + "•".repeat(minOf(local.length - 1, 6).coerceAtLeast(2)) + e.substring(at)
 }

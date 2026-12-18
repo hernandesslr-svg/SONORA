@@ -54,7 +54,11 @@ object Catalog {
     // Conteúdo do próprio usuário artista (músicas publicadas e o perfil dele).
     val extra = mutableStateListOf<Track>()
     var me by mutableStateOf<Artist?>(null)
-    val allTracks: List<Track> get() = tracks + extra + remoteTracks
+    // Configuração "Ocultar conteúdo explícito" (as músicas do próprio artista continuam visíveis para ele).
+    val hideExplicitState = androidx.compose.runtime.mutableStateOf(false)
+    val allTracks: List<Track> get() = (tracks + extra + remoteTracks).let { l ->
+        if (hideExplicitState.value) l.filter { !it.explicit || it.artistId == "me" } else l
+    }
     val allArtists: List<Artist> get() = artists + listOfNotNull(me) + remoteArtists
 
     fun track(id: String): Track? = byId[id] ?: extra.firstOrNull { it.id == id } ?: remoteTracks.firstOrNull { it.id == id }

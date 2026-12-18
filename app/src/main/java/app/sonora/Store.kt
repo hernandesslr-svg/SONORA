@@ -30,6 +30,8 @@ class AppState(private val ctx: Context) {
     var quality by mutableStateOf("Normal")
     var clipsMuted by mutableStateOf(false)
     var wifiOnly by mutableStateOf(false)
+    var shareListening by mutableStateOf(true)
+    var hideExplicit by mutableStateOf(false)
     var unread by mutableStateOf(0)
     // Tipo de conta: "" (ainda não escolheu), "user" (só ouve) ou "artist" (ouve e publica).
     var accountType by mutableStateOf("")
@@ -95,7 +97,7 @@ class AppState(private val ctx: Context) {
             premium = o.optBoolean("premium")
             hadPremium = o.optBoolean("hadPremium")
             plan = o.optString("plan", "Mensal")
-            quality = o.optString("quality", "Normal"); clipsMuted = o.optBoolean("clipsMuted", false); wifiOnly = o.optBoolean("wifiOnly", false)
+            quality = o.optString("quality", "Normal"); clipsMuted = o.optBoolean("clipsMuted", false); wifiOnly = o.optBoolean("wifiOnly", false); shareListening = o.optBoolean("shareListening", true); hideExplicit = o.optBoolean("hideExplicit", false); Catalog.hideExplicitState.value = hideExplicit
             unread = o.optInt("unread", 0)
             accountType = o.optString("accountType", "")
             artistGenre = o.optString("artistGenre", "Pop")
@@ -168,7 +170,7 @@ class AppState(private val ctx: Context) {
         o.put("premium", premium)
         o.put("hadPremium", hadPremium)
         o.put("plan", plan)
-        o.put("quality", quality); o.put("clipsMuted", clipsMuted); o.put("wifiOnly", wifiOnly)
+        o.put("quality", quality); o.put("clipsMuted", clipsMuted); o.put("wifiOnly", wifiOnly); o.put("shareListening", shareListening); o.put("hideExplicit", hideExplicit)
         o.put("unread", unread)
         o.put("accountType", accountType)
         o.put("artistGenre", artistGenre)
@@ -540,7 +542,8 @@ class AppState(private val ctx: Context) {
         playedTracks.add(id)
         trackPlays[id] = (trackPlays[id] ?: 0) + 1
         save()
-        pendingPings.add("/play/$id"); save(); pushPending()
+        if (shareListening) pendingPings.add("/play/$id")
+        save(); pushPending()
     }
 
     fun publishPost(kind: String, text: String, trackId: String?, video: String = "") {
@@ -551,11 +554,12 @@ class AppState(private val ctx: Context) {
 
     fun removePost(id: String) { myPosts.removeAll { it.id == id }; clipViews.remove(id); viewedClips.remove(id); watchSecs.remove(id); queueDelete("p:" + id); save() }
     // Uma visualização por usuário, só depois de 1 minuto assistido.
-    fun addView(id: String) { if (viewedClips.contains(id)) return; viewedClips.add(id); clipViews[id] = (clipViews[id] ?: 0) + 1; pendingPings.add("/view/$id"); save(); pushPending() }
+    fun addView(id: String) { if (viewedClips.contains(id)) return; viewedClips.add(id); clipViews[id] = (clipViews[id] ?: 0) + 1; if (shareListening) pendingPings.add("/view/$id")
+            save(); pushPending() }
 
     fun reset() {
         artistGenre = "Pop"; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
-        premium = false; plan = "Mensal"; quality = "Normal"; clipsMuted = false; wifiOnly = false; unread = 0
+        premium = false; plan = "Mensal"; quality = "Normal"; clipsMuted = false; wifiOnly = false; shareListening = true; hideExplicit = false; Catalog.hideExplicitState.value = false; unread = 0
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
         followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); pendingPings.clear(); myListeners = 0; myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0; token = ""; uid = ""; synced.clear(); pendingDel.clear()
         save()
@@ -572,7 +576,7 @@ class AppState(private val ctx: Context) {
     // Limpa tudo da memória (a conta atual continua guardada no aparelho).
     private fun wipe() {
         accountType = ""; artistGenre = "Pop"; gender = "o"; about = ""; photo = ""; photoSynced = ""; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
-        name = "João"; premium = false; hadPremium = false; plan = "Mensal"; quality = "Normal"; clipsMuted = false; wifiOnly = false; unread = 0
+        name = "João"; premium = false; hadPremium = false; plan = "Mensal"; quality = "Normal"; clipsMuted = false; wifiOnly = false; shareListening = true; hideExplicit = false; Catalog.hideExplicitState.value = false; unread = 0
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
         followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); pendingPings.clear(); myListeners = 0; myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0; token = ""; uid = ""; synced.clear(); pendingDel.clear()
         Catalog.remoteArtists.clear(); Catalog.remoteTracks.clear(); Catalog.remoteAlbums.clear(); Catalog.remotePosts.clear()
