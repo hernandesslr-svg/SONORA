@@ -183,6 +183,43 @@ export default {
         return json({ ok: true });
       }
 
+      // ── trocar a senha (confere a antiga, e desconecta os outros aparelhos) ──
+      if (path === "/password" && m === "POST") {
+        const b = await req.json();
+        const oldP = clip(b.old, 200), newP = clip(b.new, 200);
+        if (newP.length < 4) return fail("senha nova inválida");
+        const acc = await env.DB.prepare("SELECT salt, hash FROM accounts WHERE email = ?").bind(me.email).first();
+        if (!acc || (await hashPass(oldP, acc.salt)) !== acc.hash) return fail("senha atual incorreta", 401);
+        const salt = rand(16);
+        const tok = (req.headers.get("authorization") || "").slice(7);
+        await env.DB.batch([
+          env.DB.prepare("UPDATE accounts SET salt = ?, hash = ? WHERE email = ?").bind(salt, await hashPass(newP, salt), me.email),
+          env.DB.prepare("DELETE FROM sessions WHERE email = ? AND token != ?").bind(me.email, tok)
+        ]);
+        return json({ ok: true });
+      }
+
+      // ── excluir a conta e tudo que ela publicou ──
+      if (path === "/account" && m === "DELETE") {
+        const keys = [];
+        const a = await env.DB.prepare("SELECT photo_key FROM accounts WHERE email = ?").bind(me.email).first();
+        if (a) keys.push(a.photo_key);
+        for (const r of (await env.DB.prepare("SELECT audio_key, cover_key FROM tracks WHERE owner = ?").bind(me.email).all()).results) keys.push(r.audio_key, r.cover_key);
+        for (const r of (await env.DB.prepare("SELECT cover_key FROM albums WHERE owner = ?").bind(me.email).all()).results) keys.push(r.cover_key);
+        for (const r of (await env.DB.prepare("SELECT video_key FROM posts WHERE owner = ?").bind(me.email).all()).results) keys.push(r.video_key);
+        await env.DB.batch([
+          env.DB.prepare("DELETE FROM plays WHERE email = ? OR track_id IN (SELECT id FROM tracks WHERE owner = ?)").bind(me.email, me.email),
+          env.DB.prepare("DELETE FROM clip_views WHERE email = ? OR post_id IN (SELECT id FROM posts WHERE owner = ?)").bind(me.email, me.email),
+          env.DB.prepare("DELETE FROM tracks WHERE owner = ?").bind(me.email),
+          env.DB.prepare("DELETE FROM albums WHERE owner = ?").bind(me.email),
+          env.DB.prepare("DELETE FROM posts WHERE owner = ?").bind(me.email),
+          env.DB.prepare("DELETE FROM sessions WHERE email = ?").bind(me.email),
+          env.DB.prepare("DELETE FROM accounts WHERE email = ?").bind(me.email)
+        ]);
+        await dropFiles(env, keys);
+        return json({ ok: true });
+      }
+
       // ── 1 play / 1 visualização por pessoa ──
       if (path.startsWith("/play/") && m === "POST") {
         const id = decodeURIComponent(path.slice(6));

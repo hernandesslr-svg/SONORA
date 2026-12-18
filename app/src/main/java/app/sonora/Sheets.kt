@@ -73,6 +73,8 @@ fun SheetHost(c: Ctx) {
         "delalbum" -> DeleteAlbumModal(c, s.arg)
         "logout" -> LogoutModal(c)
         "privacy" -> PrivacyModal(c)
+        "chpass" -> ChangePassModal(c)
+        "delaccount" -> DeleteAccountModal(c)
         "confirmdel" -> ConfirmDeleteModal(c, s.arg)
         "post" -> PostMenu(c, s.arg)
         "mypost" -> MyPostMenu(c, s.arg)
@@ -269,6 +271,70 @@ private fun EditProfileSheet(c: Ctx) {
                     c.toast("Perfil atualizado")
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ChangePassModal(c: Ctx) {
+    var old by remember { mutableStateOf("") }
+    var new1 by remember { mutableStateOf("") }
+    var new2 by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    Modal(onDismiss = { if (!busy) c.close() }) {
+        T("Mudar senha", 22f, true, S.TX)
+        Spacer(Modifier.height(12.dp))
+        InputField(old, { old = it; error = "" }, "Senha atual", password = true)
+        Spacer(Modifier.height(8.dp))
+        InputField(new1, { new1 = it; error = "" }, "Senha nova (mín. 6 caracteres)", password = true)
+        Spacer(Modifier.height(8.dp))
+        InputField(new2, { new2 = it; error = "" }, "Repita a senha nova", password = true)
+        if (error.isNotEmpty()) T(error, 14f, true, S.RED, Modifier.padding(top = 8.dp))
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GhostButton("Cancelar", modifier = Modifier.weight(1f)) { if (!busy) c.close() }
+            PinkButton(if (busy) "Trocando…" else "Trocar", modifier = Modifier.weight(1f)) {
+                if (busy) return@PinkButton
+                if (new1 != new2) { error = "As senhas novas não são iguais."; return@PinkButton }
+                busy = true
+                c.app.changePassword(old, new1) { err ->
+                    busy = false
+                    if (err == null) { c.close(); c.toast("Senha trocada.") } else error = err
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeleteAccountModal(c: Ctx) {
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    Modal(onDismiss = { if (!busy) c.close() }) {
+        T("Excluir minha conta?", 22f, true, S.TX)
+        Spacer(Modifier.height(8.dp))
+        T("Sua conta, suas músicas, álbuns e clipes serão apagados para sempre, aqui e para todo mundo. Isso não pode ser desfeito.", 15f, false, S.MU)
+        if (error.isNotEmpty()) T(error, 14f, true, S.RED, Modifier.padding(top = 8.dp))
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GhostButton("Cancelar", modifier = Modifier.weight(1f)) { if (!busy) c.close() }
+            Box(
+                modifier = Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFFC9525F))
+                    .clickable {
+                        if (busy) return@clickable
+                        busy = true
+                        c.app.deleteAccount { err ->
+                            busy = false
+                            if (err == null) {
+                                if (c.player.playing) c.player.toggle()
+                                c.close(); c.nav.stack.clear(); c.nav.tab = Tab.Home
+                                c.toast("Conta excluída.")
+                            } else error = err
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) { T(if (busy) "Excluindo…" else "Excluir", 16f, true, Color.White) }
         }
     }
 }

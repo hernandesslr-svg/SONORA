@@ -32,6 +32,7 @@ class AppState(private val ctx: Context) {
     var wifiOnly by mutableStateOf(false)
     var shareListening by mutableStateOf(true)
     var hideExplicit by mutableStateOf(false)
+    var resumeLast by mutableStateOf(true)
     var unread by mutableStateOf(0)
     // Tipo de conta: "" (ainda não escolheu), "user" (só ouve) ou "artist" (ouve e publica).
     var accountType by mutableStateOf("")
@@ -97,7 +98,7 @@ class AppState(private val ctx: Context) {
             premium = o.optBoolean("premium")
             hadPremium = o.optBoolean("hadPremium")
             plan = o.optString("plan", "Mensal")
-            quality = o.optString("quality", "Normal"); clipsMuted = o.optBoolean("clipsMuted", false); wifiOnly = o.optBoolean("wifiOnly", false); shareListening = o.optBoolean("shareListening", true); hideExplicit = o.optBoolean("hideExplicit", false); Catalog.hideExplicitState.value = hideExplicit
+            quality = o.optString("quality", "Normal"); clipsMuted = o.optBoolean("clipsMuted", false); wifiOnly = o.optBoolean("wifiOnly", false); shareListening = o.optBoolean("shareListening", true); hideExplicit = o.optBoolean("hideExplicit", false); resumeLast = o.optBoolean("resumeLast", true); Catalog.hideExplicitState.value = hideExplicit
             unread = o.optInt("unread", 0)
             accountType = o.optString("accountType", "")
             artistGenre = o.optString("artistGenre", "Pop")
@@ -170,7 +171,7 @@ class AppState(private val ctx: Context) {
         o.put("premium", premium)
         o.put("hadPremium", hadPremium)
         o.put("plan", plan)
-        o.put("quality", quality); o.put("clipsMuted", clipsMuted); o.put("wifiOnly", wifiOnly); o.put("shareListening", shareListening); o.put("hideExplicit", hideExplicit)
+        o.put("quality", quality); o.put("clipsMuted", clipsMuted); o.put("wifiOnly", wifiOnly); o.put("shareListening", shareListening); o.put("hideExplicit", hideExplicit); o.put("resumeLast", resumeLast)
         o.put("unread", unread)
         o.put("accountType", accountType)
         o.put("artistGenre", artistGenre)
@@ -559,13 +560,62 @@ class AppState(private val ctx: Context) {
 
     fun reset() {
         artistGenre = "Pop"; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
-        premium = false; plan = "Mensal"; quality = "Normal"; clipsMuted = false; wifiOnly = false; shareListening = true; hideExplicit = false; Catalog.hideExplicitState.value = false; unread = 0
+        premium = false; plan = "Mensal"; quality = "Normal"; clipsMuted = false; wifiOnly = false; shareListening = true; hideExplicit = false; resumeLast = true; Catalog.hideExplicitState.value = false; unread = 0
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
         followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); pendingPings.clear(); myListeners = 0; myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0; token = ""; uid = ""; synced.clear(); pendingDel.clear()
         save()
     }
 
     // ───── Contas (login local) ─────
+    val isGoogleAccount: Boolean get() = accounts().optJSONObject(email)?.optString("salt") == "google"
+
+    // Troca a senha: confere a atual, avisa o servidor e só depois muda aqui. Devolve o erro, ou null se deu certo.
+    fun changePassword(oldP: String, newP: String, onDone: (String?) -> Unit) {
+        val acc = accounts()
+        val o = acc.optJSONObject(email) ?: return onDone("Conta não encontrada.")
+        if (o.optString("salt") == "google") return onDone("Conta do Google não tem senha.")
+        if (hash(oldP, o.optString("salt")) != o.optString("hash")) return onDone("Senha atual incorreta.")
+        if (newP.length < 6) return onDone("A senha nova precisa ter pelo menos 6 caracteres.")
+        val salt = java.util.UUID.randomUUID().toString()
+        val nh = hash(newP, salt)
+        val mail = email
+        fun applyLocal() {
+            val a2 = accounts()
+            a2.put(mail, JSONObject().put("salt", salt).put("hash", nh))
+            accPrefs.edit().putString("accounts", a2.toString()).apply()
+        }
+        if (!Remote.enabled || token.isEmpty()) {
+            // Se a conta nunca chegou ao servidor, só muda aqui; o servidor recebe a senha nova no primeiro envio.
+            if (Remote.enabled) return onDone("Sem conexão com a internet. Tente de novo em instantes.")
+            applyLocal(); return onDone(null)
+        }
+        val oldCred = serverCred(); val newCred = "sonora-$nh"; val tk = token
+        Remote.io.execute {
+            val ok = Remote.ok("POST", "/password", tk, JSONObject().put("old", oldCred).put("new", newCred).toString())
+            val err = Remote.lastError
+            Remote.onMain { if (ok) { applyLocal(); onDone(null) } else onDone(if (err.isNotEmpty()) err else "Não deu para trocar agora. Tente de novo.") }
+        }
+    }
+
+    // Apaga a conta aqui e no servidor (músicas, álbuns e clipes dela também).
+    fun deleteAccount(onDone: (String?) -> Unit) {
+        val mail = email; val tk = token
+        fun local() {
+            val a2 = accounts(); a2.remove(mail)
+            accPrefs.edit().putString("accounts", a2.toString()).remove("session").apply()
+            prefs.edit().remove("data_" + mail).apply()
+            wipe()
+            email = ""
+        }
+        if (!Remote.enabled || tk.isEmpty()) {
+            if (Remote.enabled && !isGoogleAccount && tk.isEmpty()) { autoServerLogin(); return onDone("Conectando… tente de novo em alguns segundos.") }
+            local(); return onDone(null)
+        }
+        Remote.io.execute {
+            val ok = Remote.ok("DELETE", "/account", tk)
+            Remote.onMain { if (ok) { local(); onDone(null) } else onDone("Sem conexão com a internet. Tente de novo.") }
+        }
+    }
     private fun hash(pass: String, salt: String): String {
         val d = java.security.MessageDigest.getInstance("SHA-256").digest((salt + pass).toByteArray())
         return d.joinToString("") { "%02x".format(it) }
@@ -576,7 +626,7 @@ class AppState(private val ctx: Context) {
     // Limpa tudo da memória (a conta atual continua guardada no aparelho).
     private fun wipe() {
         accountType = ""; artistGenre = "Pop"; gender = "o"; about = ""; photo = ""; photoSynced = ""; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
-        name = "João"; premium = false; hadPremium = false; plan = "Mensal"; quality = "Normal"; clipsMuted = false; wifiOnly = false; shareListening = true; hideExplicit = false; Catalog.hideExplicitState.value = false; unread = 0
+        name = "João"; premium = false; hadPremium = false; plan = "Mensal"; quality = "Normal"; clipsMuted = false; wifiOnly = false; shareListening = true; hideExplicit = false; resumeLast = true; Catalog.hideExplicitState.value = false; unread = 0
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
         followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); pendingPings.clear(); myListeners = 0; myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0; token = ""; uid = ""; synced.clear(); pendingDel.clear()
         Catalog.remoteArtists.clear(); Catalog.remoteTracks.clear(); Catalog.remoteAlbums.clear(); Catalog.remotePosts.clear()
@@ -683,6 +733,10 @@ class AppState(private val ctx: Context) {
 
 // Controle de reprodução: fila, embaralhar, repetir, anúncios do plano grátis.
 class Player(private val app: AppState) {
+    // Temporizador de sono: pausa a música quando o tempo acaba.
+    var sleepLeft by mutableStateOf(0f)
+    var sleepMin by mutableStateOf(0)
+    fun setSleep(min: Int) { sleepMin = min; sleepLeft = min * 60f }
     val queue = androidx.compose.runtime.mutableStateListOf<String>()
     var index by mutableStateOf(-1)
     var playing by mutableStateOf(false)
@@ -847,6 +901,10 @@ class Player(private val app: AppState) {
 
     // Chamado a cada 250 ms pela tela principal.
     fun tick(dt: Float) {
+        if (sleepLeft > 0f) {
+            sleepLeft -= dt
+            if (sleepLeft <= 0f) { sleepLeft = 0f; sleepMin = 0; if (playing) toggle() }
+        }
         if (adLeft > 0f) {
             adLeft -= dt
             if (adLeft <= 0f) { adLeft = 0f; engine.setPlaying(playing) }

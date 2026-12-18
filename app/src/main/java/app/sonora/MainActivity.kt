@@ -64,7 +64,7 @@ fun SonoraApp(app: AppState, player: Player) {
     // Deixa uma música pronta no mini player (sem tocar).
     LaunchedEffect(Unit) {
         val first = app.lastTrack.ifEmpty { app.recents.firstOrNull() ?: "" }
-        if (first.isNotEmpty()) player.preload(first)
+        if (first.isNotEmpty() && app.resumeLast) player.preload(first)
     }
     // Conta antiga (sem sessão no servidor): pede a senha uma vez para sincronizar.
     LaunchedEffect(app.email, app.token) {

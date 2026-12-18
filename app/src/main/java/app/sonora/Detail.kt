@@ -471,6 +471,11 @@ fun SettingsScreen(c: Ctx) {
             if (c.app.isArtist) SetItem(Ico.Note, "Tipo de conta", "Artista · ${c.app.artistGenre}", last = true, chevron = false) { }
             else SetItem(Ico.Note, "Virar artista", "Publique suas músicas e clipes", last = true) { c.sheet("beartist") }
         }
+        SetTitle("Segurança")
+        SetGroup {
+            if (!c.app.isGoogleAccount) SetItem(Ico.Lock, "Mudar senha") { c.sheet("chpass") }
+            SetItem(Ico.Trash, "Excluir minha conta", "Apaga a conta e tudo que você publicou", last = true, tint = Color(0xFFC9525F)) { c.sheet("delaccount") }
+        }
         SetTitle("Privacidade")
         SetGroup {
             SetSwitch("Contar minhas ouvidas", "Desligue para ouvir sem entrar nos números dos artistas", c.app.shareListening) { c.app.shareListening = it; c.app.save() }
@@ -492,7 +497,19 @@ fun SettingsScreen(c: Ctx) {
                 }
             }
             Box(modifier = Modifier.padding(start = 14.dp).fillMaxWidth().height(1.dp).background(S.LN))
-            SetSwitch("Clipes do Mix começam sem som", "Você pode ligar o som em cada clipe", c.app.clipsMuted, last = true) { c.app.clipsMuted = it; c.app.save() }
+            SetSwitch("Clipes do Mix começam sem som", "Você pode ligar o som em cada clipe", c.app.clipsMuted) { c.app.clipsMuted = it; c.app.save() }
+            SetSwitch("Continuar de onde parei", "Ao abrir o app, deixa pronta a última música", c.app.resumeLast) { c.app.resumeLast = it; c.app.save() }
+            Box(modifier = Modifier.padding(start = 14.dp).fillMaxWidth().height(1.dp).background(S.LN))
+            Column(modifier = Modifier.padding(14.dp)) {
+                val left = kotlin.math.ceil(c.player.sleepLeft / 60f).toInt()
+                T(if (c.player.sleepMin > 0) "Temporizador de sono · faltam $left min" else "Temporizador de sono", 15f, false, S.MU)
+                Spacer(Modifier.height(10.dp))
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf(0 to "Desligado", 15 to "15 min", 30 to "30 min", 45 to "45 min", 60 to "1 hora").forEach { (m, label) ->
+                        PinkChip(label, c.player.sleepMin == m) { c.player.setSleep(m); if (m > 0) c.toast("A música para em $label.") }
+                    }
+                }
+            }
         }
         SetTitle("Dados e armazenamento")
         SetGroup {
