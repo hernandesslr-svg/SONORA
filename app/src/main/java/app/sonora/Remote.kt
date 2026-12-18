@@ -51,6 +51,8 @@ object Remote {
 
     // Último erro de conversa com o servidor (para mostrar à pessoa).
     @Volatile var lastError: String = ""
+    // "Economia de dados" ligada (copiado das Configurações).
+    @Volatile var dataSaver: Boolean = false
 
     // Devolve o texto da resposta, ou null se deu erro.
     fun json(method: String, path: String, token: String, body: String?): String? {

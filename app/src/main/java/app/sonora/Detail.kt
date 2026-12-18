@@ -483,7 +483,8 @@ fun SettingsScreen(c: Ctx) {
         SetGroup {
             SetItem(Ico.User, "Conta e segurança", "Perfil, senha e tipo de conta") { c.nav.open("setacc") }
             SetItem(Ico.Lock, "Privacidade", "Suas ouvidas e conteúdo explícito") { c.nav.open("setpriv") }
-            SetItem(Ico.Headphones, "Reprodução", "Qualidade, sono e clipes") { c.nav.open("setplay") }
+            SetItem(Ico.Headphones, "Reprodução", "Qualidade, equalizador e sono") { c.nav.open("setplay") }
+            SetItem(Ico.Eye, "Aparência", "Tamanho do texto e Início") { c.nav.open("setapp") }
             SetItem(Ico.ArrowDown, "Dados e armazenamento", "Wi-Fi e arquivos temporários", last = true) { c.nav.open("setdata") }
         }
         Spacer(Modifier.height(18.dp))
@@ -548,7 +549,19 @@ fun SettingsSub(c: Ctx, kind: String) {
                 }
                 SetTitle("Ao tocar")
                 SetGroup {
+                    SetSwitch("Tocar músicas parecidas", "Quando a fila acabar, continua com o mesmo gênero", c.app.autoplaySimilar) { c.app.autoplaySimilar = it; c.app.save() }
                     SetSwitch("Clipes do Mix sem som", "Você liga o som em cada clipe", c.app.clipsMuted, last = true) { c.app.clipsMuted = it; c.app.save() }
+                }
+                SetTitle("Equalizador")
+                val es = RoundedCornerShape(18.dp)
+                Column(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(es).background(S.CARD).border(1.dp, S.LN, es).padding(16.dp)) {
+                    T("Ajusta graves e agudos do som", 13f, false, S.MU)
+                    Spacer(Modifier.height(12.dp))
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Desligado", "Graves", "Agudos", "Vocal", "Pop", "Rock").forEach { p ->
+                            PinkChip(p, c.app.eqPreset == p) { c.player.setEq(p) }
+                        }
+                    }
                 }
                 SetTitle("Temporizador de sono")
                 val left = kotlin.math.ceil(c.player.sleepLeft / 60f).toInt()
@@ -564,11 +577,29 @@ fun SettingsSub(c: Ctx, kind: String) {
                     if (c.player.sleepMin > 0) T("Faltam $left min para pausar", 13f, false, S.MU, Modifier.padding(top = 12.dp))
                 }
             }
+            "setapp" -> {
+                DetailBar(c, "Aparência")
+                SetTitle("Texto")
+                val ts = RoundedCornerShape(18.dp)
+                Column(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(ts).background(S.CARD).border(1.dp, S.LN, ts).padding(16.dp)) {
+                    T("Tamanho do texto", 16f, false, S.TX)
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Normal", "Grande", "Maior").forEach { s -> PinkChip(s, c.app.textSize == s) { c.app.setTextSize(s) } }
+                    }
+                    T("Assim fica o texto no app todo.", 15f, false, S.MU, Modifier.padding(top = 14.dp))
+                }
+                SetTitle("Início")
+                SetGroup {
+                    SetSwitch("Banners no Início", "Mostra os destaques no topo", c.app.showBanners, last = true) { c.app.showBanners = it; c.app.save() }
+                }
+            }
             else -> {
                 DetailBar(c, "Dados e armazenamento")
                 var cacheMb by remember { mutableStateOf(Remote.cacheSize() / 1048576) }
-                SetTitle("Envio")
+                SetTitle("Dados")
                 SetGroup {
+                    SetSwitch("Economia de dados", "Não carrega as miniaturas dos clipes e atualiza o Início mais devagar", c.app.dataSaver) { c.app.dataSaver = it; c.app.applyLook(); c.app.save() }
                     SetSwitch("Enviar só no Wi-Fi", "Músicas, álbuns e clipes que você publica", c.app.wifiOnly, last = true) { c.app.wifiOnly = it; c.app.save() }
                 }
                 SetTitle("Armazenamento")

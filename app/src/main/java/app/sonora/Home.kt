@@ -61,25 +61,27 @@ fun HomeScreen(c: Ctx) {
         TopBar { TopActions(c) }
 
         // Carrossel de banners (muda sozinho a cada 5 s)
-        val newest = Catalog.allAlbums.maxByOrNull { it.year }
-        val slides = listOfNotNull(
-            newest?.let { al -> HomeBanner(0, "Álbum novo da semana", "${al.title} · ${al.trackIds.size} músicas", "NOVO", "Ouvir agora") { c.openAlbum(al.id) } },
-            HomeBanner(2, "Festa o fim de semana inteiro", "Músicas para a pista não esvaziar", "EM ALTA", "Tocar") { c.nav.open("mood", "Festa") },
-            HomeBanner(3, "Clipes do momento", "Veja o que está bombando no Mix", "MIX", "Abrir o Mix") { c.nav.goTab(Tab.Mix) }
-        )
-        val pager = rememberPagerState(pageCount = { slides.size })
-        LaunchedEffect(slides.size) {
-            while (true) {
-                kotlinx.coroutines.delay(5000)
-                if (slides.isNotEmpty()) pager.animateScrollToPage((pager.currentPage + 1) % slides.size)
+        if (c.app.showBanners) {
+            val newest = Catalog.allAlbums.maxByOrNull { it.year }
+            val slides = listOfNotNull(
+                newest?.let { al -> HomeBanner(0, "Álbum novo da semana", "${al.title} · ${al.trackIds.size} músicas", "NOVO", "Ouvir agora") { c.openAlbum(al.id) } },
+                HomeBanner(2, "Festa o fim de semana inteiro", "Músicas para a pista não esvaziar", "EM ALTA", "Tocar") { c.nav.open("mood", "Festa") },
+                HomeBanner(3, "Clipes do momento", "Veja o que está bombando no Mix", "MIX", "Abrir o Mix") { c.nav.goTab(Tab.Mix) }
+            )
+            val pager = rememberPagerState(pageCount = { slides.size })
+            LaunchedEffect(slides.size) {
+                while (true) {
+                    kotlinx.coroutines.delay(5000)
+                    if (slides.isNotEmpty()) pager.animateScrollToPage((pager.currentPage + 1) % slides.size)
+                }
             }
-        }
-        HorizontalPager(state = pager, contentPadding = PaddingValues(horizontal = 16.dp), pageSpacing = 10.dp, modifier = Modifier.padding(top = 6.dp)) { i ->
-            BannerCard(slides[i])
-        }
-        Row(modifier = Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.Center) {
-            for (i in slides.indices) {
-                Box(modifier = Modifier.padding(horizontal = 3.dp).height(6.dp).width(if (i == pager.currentPage) 18.dp else 6.dp).clip(RoundedCornerShape(3.dp)).background(if (i == pager.currentPage) S.PINK else Color(0xFF3A3544)))
+            HorizontalPager(state = pager, contentPadding = PaddingValues(horizontal = 16.dp), pageSpacing = 10.dp, modifier = Modifier.padding(top = 6.dp)) { i ->
+                BannerCard(slides[i])
+            }
+            Row(modifier = Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.Center) {
+                for (i in slides.indices) {
+                    Box(modifier = Modifier.padding(horizontal = 3.dp).height(6.dp).width(if (i == pager.currentPage) 18.dp else 6.dp).clip(RoundedCornerShape(3.dp)).background(if (i == pager.currentPage) S.PINK else Color(0xFF3A3544)))
+                }
             }
         }
         // Para cada momento

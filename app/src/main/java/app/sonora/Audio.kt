@@ -66,6 +66,38 @@ class AudioEngine {
     @Volatile private var useFile = false
     private var mp: MediaPlayer? = null
 
+    // Equalizador (presets simples) ligado ao MediaPlayer atual.
+    @Volatile var eqPreset: String = "Desligado"
+    private var eq: android.media.audiofx.Equalizer? = null
+
+    fun applyEq() {
+        try { eq?.release() } catch (_: Exception) { }
+        eq = null
+        val m = mp ?: return
+        val shape = when (eqPreset) {
+            "Graves" -> floatArrayOf(1f, 0.7f, 0.2f, 0f, 0f)
+            "Agudos" -> floatArrayOf(0f, 0f, 0.1f, 0.7f, 1f)
+            "Vocal" -> floatArrayOf(-0.3f, 0f, 0.7f, 0.7f, 0f)
+            "Pop" -> floatArrayOf(-0.2f, 0.3f, 0.6f, 0.3f, -0.2f)
+            "Rock" -> floatArrayOf(0.7f, 0.3f, -0.3f, 0.3f, 0.7f)
+            else -> return
+        }
+        try {
+            val e = android.media.audiofx.Equalizer(0, m.audioSessionId)
+            val n = e.numberOfBands.toInt()
+            val lo = e.bandLevelRange[0].toInt(); val hi = e.bandLevelRange[1].toInt()
+            for (b in 0 until n) {
+                val x = if (n <= 1) 0f else b.toFloat() / (n - 1) * (shape.size - 1)
+                val i0 = x.toInt().coerceIn(0, shape.size - 1); val i1 = (i0 + 1).coerceAtMost(shape.size - 1)
+                val f = shape[i0] + (shape[i1] - shape[i0]) * (x - i0)
+                val level = if (f >= 0f) f * hi else -f * lo
+                e.setBandLevel(b.toShort(), level.toInt().toShort())
+            }
+            e.enabled = true
+            eq = e
+        } catch (_: Exception) { }
+    }
+
     private fun stopFile() {
         try { mp?.stop() } catch (_: Exception) { }
         try { mp?.release() } catch (_: Exception) { }
@@ -138,6 +170,7 @@ class AudioEngine {
                 m.prepare()
                 if (startSec > 0f) m.seekTo((startSec * 1000).toInt())
                 mp = m
+                applyEq()
                 useFile = true
                 try { track?.pause() } catch (_: Exception) { }
             } catch (_: Exception) {

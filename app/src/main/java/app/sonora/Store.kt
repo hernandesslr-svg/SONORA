@@ -33,6 +33,16 @@ class AppState(private val ctx: Context) {
     var shareListening by mutableStateOf(true)
     var hideExplicit by mutableStateOf(false)
     var resumeLast by mutableStateOf(true)
+    var autoplaySimilar by mutableStateOf(true)
+    var textSize by mutableStateOf("Normal")
+    var showBanners by mutableStateOf(true)
+    var dataSaver by mutableStateOf(false)
+    var eqPreset by mutableStateOf("Desligado")
+    fun setTextSize(s: String) { textSize = s; applyLook(); save() }
+    fun applyLook() {
+        TextScale.v.value = when (textSize) { "Grande" -> 1.12f; "Maior" -> 1.25f; else -> 1f }
+        Remote.dataSaver = dataSaver
+    }
     var unread by mutableStateOf(0)
     // Tipo de conta: "" (ainda não escolheu), "user" (só ouve) ou "artist" (ouve e publica).
     var accountType by mutableStateOf("")
@@ -98,7 +108,7 @@ class AppState(private val ctx: Context) {
             premium = o.optBoolean("premium")
             hadPremium = o.optBoolean("hadPremium")
             plan = o.optString("plan", "Mensal")
-            quality = o.optString("quality", "Normal"); clipsMuted = o.optBoolean("clipsMuted", false); wifiOnly = o.optBoolean("wifiOnly", false); shareListening = o.optBoolean("shareListening", true); hideExplicit = o.optBoolean("hideExplicit", false); resumeLast = o.optBoolean("resumeLast", true); Catalog.hideExplicitState.value = hideExplicit
+            quality = o.optString("quality", "Normal"); clipsMuted = o.optBoolean("clipsMuted", false); wifiOnly = o.optBoolean("wifiOnly", false); shareListening = o.optBoolean("shareListening", true); hideExplicit = o.optBoolean("hideExplicit", false); resumeLast = o.optBoolean("resumeLast", true); autoplaySimilar = o.optBoolean("autoplaySimilar", true); textSize = o.optString("textSize", "Normal"); showBanners = o.optBoolean("showBanners", true); dataSaver = o.optBoolean("dataSaver", false); eqPreset = o.optString("eqPreset", "Desligado"); applyLook(); Catalog.hideExplicitState.value = hideExplicit
             unread = o.optInt("unread", 0)
             accountType = o.optString("accountType", "")
             artistGenre = o.optString("artistGenre", "Pop")
@@ -171,7 +181,7 @@ class AppState(private val ctx: Context) {
         o.put("premium", premium)
         o.put("hadPremium", hadPremium)
         o.put("plan", plan)
-        o.put("quality", quality); o.put("clipsMuted", clipsMuted); o.put("wifiOnly", wifiOnly); o.put("shareListening", shareListening); o.put("hideExplicit", hideExplicit); o.put("resumeLast", resumeLast)
+        o.put("quality", quality); o.put("clipsMuted", clipsMuted); o.put("wifiOnly", wifiOnly); o.put("shareListening", shareListening); o.put("hideExplicit", hideExplicit); o.put("resumeLast", resumeLast); o.put("autoplaySimilar", autoplaySimilar); o.put("textSize", textSize); o.put("showBanners", showBanners); o.put("dataSaver", dataSaver); o.put("eqPreset", eqPreset)
         o.put("unread", unread)
         o.put("accountType", accountType)
         o.put("artistGenre", artistGenre)
@@ -560,7 +570,7 @@ class AppState(private val ctx: Context) {
 
     fun reset() {
         artistGenre = "Pop"; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
-        premium = false; plan = "Mensal"; quality = "Normal"; clipsMuted = false; wifiOnly = false; shareListening = true; hideExplicit = false; resumeLast = true; Catalog.hideExplicitState.value = false; unread = 0
+        premium = false; plan = "Mensal"; quality = "Normal"; clipsMuted = false; wifiOnly = false; shareListening = true; hideExplicit = false; resumeLast = true; autoplaySimilar = true; textSize = "Normal"; showBanners = true; dataSaver = false; eqPreset = "Desligado"; TextScale.v.value = 1f; Remote.dataSaver = false; Catalog.hideExplicitState.value = false; unread = 0
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
         followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); pendingPings.clear(); myListeners = 0; myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0; token = ""; uid = ""; synced.clear(); pendingDel.clear()
         save()
@@ -626,7 +636,7 @@ class AppState(private val ctx: Context) {
     // Limpa tudo da memória (a conta atual continua guardada no aparelho).
     private fun wipe() {
         accountType = ""; artistGenre = "Pop"; gender = "o"; about = ""; photo = ""; photoSynced = ""; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
-        name = "João"; premium = false; hadPremium = false; plan = "Mensal"; quality = "Normal"; clipsMuted = false; wifiOnly = false; shareListening = true; hideExplicit = false; resumeLast = true; Catalog.hideExplicitState.value = false; unread = 0
+        name = "João"; premium = false; hadPremium = false; plan = "Mensal"; quality = "Normal"; clipsMuted = false; wifiOnly = false; shareListening = true; hideExplicit = false; resumeLast = true; autoplaySimilar = true; textSize = "Normal"; showBanners = true; dataSaver = false; eqPreset = "Desligado"; TextScale.v.value = 1f; Remote.dataSaver = false; Catalog.hideExplicitState.value = false; unread = 0
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
         followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); pendingPings.clear(); myListeners = 0; myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0; token = ""; uid = ""; synced.clear(); pendingDel.clear()
         Catalog.remoteArtists.clear(); Catalog.remoteTracks.clear(); Catalog.remoteAlbums.clear(); Catalog.remotePosts.clear()
@@ -766,7 +776,20 @@ class Player(private val app: AppState) {
         }
     }
 
+    // Quando a fila acaba, coloca músicas parecidas (mesmo gênero) para continuar tocando.
+    private fun addSimilar(): Boolean {
+        val cur = current ?: return false
+        if (cur.live) return false
+        val pool = Catalog.allTracks.filter { it.genre == cur.genre && !it.live && it.id !in queue }.shuffled().take(10)
+        if (pool.isEmpty()) return false
+        queue.addAll(pool.map { it.id })
+        return true
+    }
+
+    fun setEq(p: String) { app.eqPreset = p; app.save(); engine.eqPreset = p; engine.applyEq() }
+
     private fun startAt(i: Int) {
+        engine.eqPreset = app.eqPreset
         index = i
         pos = 0f
         val t = current ?: return
@@ -840,7 +863,9 @@ class Player(private val app: AppState) {
             r
         } else index + 1
         if (n >= queue.size) {
-            if (repeat == 1 || !auto) n = 0 else {
+            if (repeat == 1 || !auto) n = 0 else if (app.autoplaySimilar && addSimilar()) {
+                n = index + 1
+            } else {
                 playing = false
                 pos = 0f
                 engine.setPlaying(false)

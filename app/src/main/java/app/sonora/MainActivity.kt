@@ -77,7 +77,7 @@ fun SonoraApp(app: AppState, player: Player) {
             app.autoServerLogin()
             app.pushPending()
             app.pullFeed()
-            kotlinx.coroutines.delay(60_000)
+            kotlinx.coroutines.delay(if (app.dataSaver) 300_000L else 60_000L)
         }
     }
     // Pede as autorizações do app logo na primeira vez que a pessoa entra.
@@ -159,7 +159,7 @@ fun SonoraApp(app: AppState, player: Player) {
                             "list" -> ListScreen(c, top.arg)
                             "notifs" -> NotifsScreen(c)
                             "settings" -> SettingsScreen(c)
-                            "setacc", "setpriv", "setplay", "setdata" -> SettingsSub(c, top.kind)
+                            "setacc", "setpriv", "setplay", "setdata", "setapp" -> SettingsSub(c, top.kind)
                             "queue" -> QueueScreen(c)
                             else -> HomeScreen(c)
                         }

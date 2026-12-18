@@ -60,6 +60,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 // Cores do app de música (tema escuro com rosa e roxo neon).
+// Tamanho do texto escolhido em Configurações > Aparência.
+object TextScale { val v = androidx.compose.runtime.mutableStateOf(1f) }
+
 object S {
     val BG = Color(0xFF0B0A0E)
     val TX = Color(0xFFFFFFFF)
@@ -189,10 +192,10 @@ fun T(
         text = text,
         modifier = modifier,
         color = color,
-        fontSize = size.sp,
+        fontSize = (size * TextScale.v.value).sp,
         fontWeight = if (!bold) FontWeight.Normal else if (size >= 18f) FontWeight.Bold else FontWeight.SemiBold,
         fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
-        lineHeight = (size * 1.25f).sp,
+        lineHeight = (size * TextScale.v.value * 1.25f).sp,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         textAlign = if (center) TextAlign.Center else TextAlign.Start

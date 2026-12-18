@@ -349,6 +349,7 @@ fun MixGrid(c: Ctx, posts: List<Post>, own: Boolean) {
 fun clipThumb(video: String): androidx.compose.runtime.State<Pair<ImageBitmap?, Int>> =
     androidx.compose.runtime.produceState<Pair<ImageBitmap?, Int>>(Pair(null, 0), video) {
         value = withContext(Dispatchers.IO) {
+            if (video.startsWith("http") && Remote.dataSaver) return@withContext Pair(null, 0)
             try {
                 val r = MediaMetadataRetriever()
                 if (video.startsWith("http")) r.setDataSource(video, HashMap<String, String>()) else r.setDataSource(video)
