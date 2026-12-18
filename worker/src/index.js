@@ -30,6 +30,20 @@ async function authed(req, env) {
   return s || null;
 }
 
+// ── avisos (viram notificação no celular) ──
+const nameOf = async (env, email) => (await env.DB.prepare("SELECT name FROM accounts WHERE email = ?").bind(email).first())?.name || "Alguém";
+async function notify(env, email, kind, title, body) {
+  await env.DB.prepare("INSERT INTO notifs (email, kind, title, body, created) VALUES (?,?,?,?,?)").bind(email, kind, clip(title, 80), clip(body, 160), Date.now()).run();
+}
+// Lançamento de quem a pessoa segue (não repete o mesmo artista em 10 minutos).
+async function fanout(env, me, body) {
+  const title = await nameOf(env, me.email);
+  const now = Date.now();
+  await env.DB.prepare("INSERT INTO notifs (email, kind, title, body, created) SELECT f.follower, 'release', ?, ?, ? FROM follows f WHERE f.artist_uid = ? AND NOT EXISTS (SELECT 1 FROM notifs n WHERE n.email = f.follower AND n.kind = 'release' AND n.title = ? AND n.created > ?)")
+    .bind(clip(title, 80), clip(body, 160), now, me.uid, clip(title, 80), now - 600000).run();
+}
+const MILESTONES = [10, 50, 100, 500, 1000, 5000, 10000, 50000];
+
 async function dropFiles(env, keys) {
   for (const k of keys) if (k && safeKey(k)) { try { await env.FILES.delete(k); } catch (_) {} }
 }
@@ -151,6 +165,7 @@ small{color:#A29DAD;font-size:13px;line-height:1.5;display:block}</style></head>
         if (old && old.owner !== me.email) return fail("proibido", 403);
         await env.DB.prepare("INSERT INTO tracks (id, owner, title, genre, explicit, art, dur, moods, audio_key, cover_key, created) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title, genre=excluded.genre, explicit=excluded.explicit, moods=excluded.moods")
           .bind(id, me.email, clip(b.title, 120), clip(b.genre, 20), b.explicit ? 1 : 0, b.art | 0, b.dur | 0, JSON.stringify(Array.isArray(b.moods) ? b.moods.slice(0, 3).map((x) => clip(x, 12)) : []), b.audio_key, b.cover_key || "", Date.now()).run();
+        if (!old) { try { await fanout(env, me, "Nova música: " + clip(b.title, 80)); } catch (_) {} }
         return json({ ok: true });
       }
       if (path.startsWith("/tracks/") && m === "DELETE") {
@@ -173,6 +188,7 @@ small{color:#A29DAD;font-size:13px;line-height:1.5;display:block}</style></head>
         const ids = Array.isArray(b.track_ids) ? b.track_ids.slice(0, 100).map((x) => clip(x, 40)) : [];
         await env.DB.prepare("INSERT INTO albums (id, owner, title, year, genre, art, cover_key, track_ids, created) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title, year=excluded.year, art=excluded.art, cover_key=excluded.cover_key, track_ids=excluded.track_ids")
           .bind(id, me.email, clip(b.title, 120), b.year | 0, clip(b.genre, 20), b.art | 0, b.cover_key || "", JSON.stringify(ids), Date.now()).run();
+        if (!old) { try { await fanout(env, me, "Novo álbum: " + clip(b.title, 80)); } catch (_) {} }
         return json({ ok: true });
       }
       if (path.startsWith("/albums/") && m === "DELETE") {
@@ -193,6 +209,7 @@ small{color:#A29DAD;font-size:13px;line-height:1.5;display:block}</style></head>
         if (old && old.owner !== me.email) return fail("proibido", 403);
         await env.DB.prepare("INSERT OR IGNORE INTO posts (id, owner, kind, text, video_key, created) VALUES (?,?,?,?,?,?)")
           .bind(id, me.email, clip(b.kind, 20) || "Clipe", clip(b.text, 500), b.video_key || "", Date.now()).run();
+        if (!old && b.video_key) { try { await fanout(env, me, "Novo clipe no Mix"); } catch (_) {} }
         return json({ ok: true });
       }
       if (path.startsWith("/posts/") && m === "DELETE") {
@@ -236,6 +253,8 @@ small{color:#A29DAD;font-size:13px;line-height:1.5;display:block}</style></head>
           env.DB.prepare("DELETE FROM albums WHERE owner = ?").bind(me.email),
           env.DB.prepare("DELETE FROM posts WHERE owner = ?").bind(me.email),
           env.DB.prepare("DELETE FROM sessions WHERE email = ?").bind(me.email),
+          env.DB.prepare("DELETE FROM notifs WHERE email = ?").bind(me.email),
+          env.DB.prepare("DELETE FROM follows WHERE follower = ? OR artist_uid = ?").bind(me.email, me.uid),
           env.DB.prepare("DELETE FROM accounts WHERE email = ?").bind(me.email)
         ]);
         await dropFiles(env, keys);
@@ -243,6 +262,32 @@ small{color:#A29DAD;font-size:13px;line-height:1.5;display:block}</style></head>
       }
 
       // ── 1 play / 1 visualização por pessoa ──
+      if ((path.startsWith("/follow/") || path.startsWith("/unfollow/")) && m === "POST") {
+        const uid = clip(decodeURIComponent(path.slice(path.startsWith("/follow/") ? 8 : 10)), 40);
+        if (!uid || uid === me.uid) return json({ ok: true });
+        if (path.startsWith("/unfollow/")) {
+          await env.DB.prepare("DELETE FROM follows WHERE follower = ? AND artist_uid = ?").bind(me.email, uid).run();
+          return json({ ok: true });
+        }
+        const r = await env.DB.prepare("INSERT OR IGNORE INTO follows (follower, artist_uid, created) VALUES (?,?,?)").bind(me.email, uid, Date.now()).run();
+        if (r.meta.changes > 0) {
+          const target = await env.DB.prepare("SELECT email FROM accounts WHERE uid = ?").bind(uid).first();
+          if (target) { try { await notify(env, target.email, "follow", "Novo seguidor", (await nameOf(env, me.email)) + " começou a te seguir"); } catch (_) {} }
+        }
+        return json({ ok: true });
+      }
+      if (path === "/notifs" && m === "GET") {
+        const after = parseInt(url.searchParams.get("after") || "-1", 10);
+        if (!(after >= 0)) {
+          // primeira vez neste aparelho: não mostra o passado, só marca o ponto de partida
+          await env.DB.prepare("DELETE FROM notifs WHERE created < ?").bind(Date.now() - 30 * 86400000).run();
+          const mx = await env.DB.prepare("SELECT COALESCE(MAX(id), 0) AS mx FROM notifs").first();
+          return json({ last: mx.mx, items: [] });
+        }
+        const rows = await env.DB.prepare("SELECT id, kind, title, body, created FROM notifs WHERE email = ? AND id > ? ORDER BY id LIMIT 30").bind(me.email, after).all();
+        const items = rows.results;
+        return json({ last: items.length ? items[items.length - 1].id : after, items });
+      }
       if (path === "/waitlist" && m === "POST") {
         await env.DB.prepare("INSERT OR IGNORE INTO waitlist (email, created) VALUES (?, ?)").bind(me.email, Date.now()).run();
         return json({ ok: true });
@@ -250,7 +295,13 @@ small{color:#A29DAD;font-size:13px;line-height:1.5;display:block}</style></head>
       if (path.startsWith("/play/") && m === "POST") {
         const id = decodeURIComponent(path.slice(6));
         const r = await env.DB.prepare("INSERT OR IGNORE INTO plays (track_id, email) SELECT id, ? FROM tracks WHERE id = ?").bind(me.email, id).run();
-        if (r.meta.changes > 0) await env.DB.prepare("UPDATE tracks SET plays = plays + 1 WHERE id = ?").bind(id).run();
+        if (r.meta.changes > 0) {
+          await env.DB.prepare("UPDATE tracks SET plays = plays + 1 WHERE id = ?").bind(id).run();
+          try {
+            const tr = await env.DB.prepare("SELECT owner, title, plays FROM tracks WHERE id = ?").bind(id).first();
+            if (tr && tr.owner !== me.email && MILESTONES.includes(tr.plays)) await notify(env, tr.owner, "milestone", "Marco de ouvidas", "“" + tr.title + "” chegou a " + tr.plays + " ouvidas");
+          } catch (_) {}
+        }
         return json({ ok: true });
       }
       if (path.startsWith("/view/") && m === "POST") {

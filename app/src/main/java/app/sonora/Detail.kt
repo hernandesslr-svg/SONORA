@@ -484,6 +484,7 @@ fun SettingsScreen(c: Ctx) {
             SetItem(Ico.User, "Conta e segurança", "Perfil, senha e tipo de conta") { c.nav.open("setacc") }
             SetItem(Ico.Lock, "Privacidade", "Suas ouvidas e conteúdo explícito") { c.nav.open("setpriv") }
             SetItem(Ico.Headphones, "Reprodução", "Qualidade, equalizador e sono") { c.nav.open("setplay") }
+            SetItem(Ico.Bell, "Notificações", "Lançamentos, seguidores e marcos") { c.nav.open("setnot") }
             SetItem(Ico.Eye, "Aparência", "Tamanho do texto e Início") { c.nav.open("setapp") }
             SetItem(Ico.ArrowDown, "Dados e armazenamento", "Wi-Fi e arquivos temporários", last = true) { c.nav.open("setdata") }
         }
@@ -525,6 +526,19 @@ fun SettingsSub(c: Ctx, kind: String) {
                     Spacer(Modifier.height(12.dp))
                     Box(modifier = Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, red, RoundedCornerShape(22.dp)).clickable { c.sheet("delaccount") }, contentAlignment = Alignment.Center) {
                         T("Excluir conta", 15f, true, red)
+                    }
+                }
+            }
+            "setnot" -> {
+                DetailBar(c, "Notificações")
+                SetTitle("Avisos no celular")
+                SetGroup {
+                    SetSwitch("Lançamentos", "Quando um artista que você segue publica música, álbum ou clipe", c.app.notifRelease) { c.app.notifRelease = it; c.app.save() }
+                    if (c.app.isArtist) {
+                        SetSwitch("Novos seguidores", "Quando alguém começa a te seguir", c.app.notifFollow) { c.app.notifFollow = it; c.app.save() }
+                        SetSwitch("Marcos de ouvidas", "Quando uma música sua chega a 10, 100, 1.000 ouvidas…", c.app.notifMilestone, last = true) { c.app.notifMilestone = it; c.app.save() }
+                    } else {
+                        SetSwitch("Novos seguidores", "Quando alguém começa a te seguir", c.app.notifFollow, last = true) { c.app.notifFollow = it; c.app.save() }
                     }
                 }
             }

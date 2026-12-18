@@ -40,6 +40,12 @@ class MainActivity : ComponentActivity() {
         player = p
         PlaybackService.player = p
         PlaybackService.app = app
+        try {
+            val req = androidx.work.PeriodicWorkRequest.Builder(NotifyWorker::class.java, 15, java.util.concurrent.TimeUnit.MINUTES)
+                .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
+                .build()
+            androidx.work.WorkManager.getInstance(applicationContext).enqueueUniquePeriodicWork("avisos", androidx.work.ExistingPeriodicWorkPolicy.KEEP, req)
+        } catch (_: Exception) { }
         setContent { SonoraApp(app, p) }
     }
 
@@ -77,6 +83,7 @@ fun SonoraApp(app: AppState, player: Player) {
             app.autoServerLogin()
             app.pushPending()
             app.pullFeed()
+            Remote.io.execute { Notifier.check(context) }
             kotlinx.coroutines.delay(if (app.dataSaver) 300_000L else 60_000L)
         }
     }
@@ -159,7 +166,7 @@ fun SonoraApp(app: AppState, player: Player) {
                             "list" -> ListScreen(c, top.arg)
                             "notifs" -> NotifsScreen(c)
                             "settings" -> SettingsScreen(c)
-                            "setacc", "setpriv", "setplay", "setdata", "setapp" -> SettingsSub(c, top.kind)
+                            "setacc", "setpriv", "setplay", "setdata", "setapp", "setnot" -> SettingsSub(c, top.kind)
                             "queue" -> QueueScreen(c)
                             else -> HomeScreen(c)
                         }
