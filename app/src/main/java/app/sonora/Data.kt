@@ -21,7 +21,7 @@ data class Note(val id: String, val text: String, val ago: String, val artistId:
 
 fun mmss(sec: Int): String = "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
 
-fun playsText(n: Int): String = if (n == 1) "1 play" else countText(n) + " plays"
+fun playsText(n: Int): String = if (n == 1) "1 ouvida" else countText(n) + " ouvidas"
 
 fun countText(n: Int): String = when {
     n >= 1_000_000 -> String.format(java.util.Locale("pt", "BR"), "%.1f mi", n / 1_000_000f)
