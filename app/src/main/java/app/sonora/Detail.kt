@@ -228,7 +228,8 @@ fun ArtistScreen(c: Ctx, id: String) {
                     Verified(22.dp)
                 }
             }
-            T(a.genre + " · " + a.fans + (if (a.fans == "1") " ouvinte" else " ouvintes"), 15f, false, S.MU)
+            val totalPlays = Catalog.allTracks.filter { it.artistId == a.id }.sumOf { c.app.playsOf(it) }
+            T(a.genre + " · " + a.fans + (if (a.fans == "1") " ouvinte" else " ouvintes") + " · " + playsText(totalPlays), 15f, false, S.MU)
         }
         Row(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PinkButton("Tocar", Ico.Play, Modifier.weight(1f)) { c.player.playList(ids) }
