@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -191,9 +192,15 @@ fun EditAlbumScreen(c: Ctx, id: String) {
             ) { T("Salvar", 15f, true, Color.White) }
         }
         Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Art(art, Modifier.size(100.dp).clickable { editImageFlow(c, "Capa", false, cover, title.trim(), c.app.name, 0) { p -> cover = p; art = CoverStore.artFor(p) } }, RoundedCornerShape(16.dp))
+            Box(modifier = Modifier.size(84.dp).clickable { editImageFlow(c, "Capa", false, cover, title.trim(), c.app.name, 0) { p -> cover = p; art = CoverStore.artFor(p) } }) {
+                Art(art, Modifier.fillMaxSize(), RoundedCornerShape(14.dp))
+                Box(
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).size(26.dp).clip(CircleShape).background(PinkBrush),
+                    contentAlignment = Alignment.Center
+                ) { Ic(Ico.Edit, 14.dp, Color.White) }
+            }
             Spacer(Modifier.width(14.dp))
-            GhostButton("Trocar capa", Ico.Edit, Modifier.weight(1f)) { startImageFlow(c, "Capa", false, title.trim(), c.app.name, 0) { p -> cover = p; art = CoverStore.artFor(p) } }
+            PinkButton("Escolher da galeria", modifier = Modifier.weight(1f)) { startImageFlow(c, "Capa", false, title.trim(), c.app.name, 0) { p -> cover = p; art = CoverStore.artFor(p) } }
         }
         AlbumLabel("TÍTULO")
         Box(modifier = Modifier.padding(horizontal = 16.dp)) { InputField(title, { title = it }, "Nome do álbum") }
