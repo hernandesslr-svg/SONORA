@@ -103,6 +103,13 @@ private class ImageFlow(val c: Ctx, val title: String, val circle: Boolean, val 
     }
 }
 
+// Toque no lápis da capa: se já há foto escolhida, abre direto o editor dela (não a galeria).
+fun editImageFlow(c: Ctx, title: String, circle: Boolean, path: String, trackTitle: String = "", trackSub: String = "", trackDur: Int = 0, onDone: (String) -> Unit) {
+    val flow = ImageFlow(c, title, circle, trackTitle, trackSub, trackDur, onDone)
+    val f = File(path)
+    if (path.isNotEmpty() && f.exists()) flow.editor(Uri.fromFile(f)) else flow.gallery()
+}
+
 fun startImageFlow(c: Ctx, title: String, circle: Boolean, trackTitle: String = "", trackSub: String = "", trackDur: Int = 0, onDone: (String) -> Unit) {
     ImageFlow(c, title, circle, trackTitle, trackSub, trackDur, onDone).gallery()
 }

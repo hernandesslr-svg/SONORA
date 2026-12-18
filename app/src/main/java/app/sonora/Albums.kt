@@ -191,7 +191,7 @@ fun EditAlbumScreen(c: Ctx, id: String) {
             ) { T("Salvar", 15f, true, Color.White) }
         }
         Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Art(art, Modifier.size(100.dp).clickable { startImageFlow(c, "Capa", false, title.trim(), c.app.name, 0) { p -> cover = p; art = CoverStore.artFor(p) } }, RoundedCornerShape(16.dp))
+            Art(art, Modifier.size(100.dp).clickable { editImageFlow(c, "Capa", false, cover, title.trim(), c.app.name, 0) { p -> cover = p; art = CoverStore.artFor(p) } }, RoundedCornerShape(16.dp))
             Spacer(Modifier.width(14.dp))
             GhostButton("Trocar capa", Ico.Edit, Modifier.weight(1f)) { startImageFlow(c, "Capa", false, title.trim(), c.app.name, 0) { p -> cover = p; art = CoverStore.artFor(p) } }
         }

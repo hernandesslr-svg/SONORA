@@ -589,6 +589,7 @@ fun PublishScreen(c: Ctx, start: String = "Música") {
     var clipEnd by remember { mutableStateOf(0L) }
     var clipTotal by remember { mutableStateOf(0L) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    fun editCover() { editImageFlow(c, "Capa", false, coverPath, title.trim(), c.app.name, fileDur) { p -> coverPath = p } }
     fun pickCover() { startImageFlow(c, "Capa", false, title.trim(), c.app.name, fileDur) { p -> coverPath = p } }
     val clipDone: (android.net.Uri, Long, Long, Long) -> Unit = { u, s0, e0, t0 ->
         clipUri = u
@@ -616,7 +617,7 @@ fun PublishScreen(c: Ctx, start: String = "Música") {
         if (tab == "Álbum") {
             Label("Capa")
             Row(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(modifier = Modifier.size(84.dp).clickable { startImageFlow(c, "Capa", false, albTitle.trim(), c.app.name, 0) { p -> albCover = p } }) {
+                Box(modifier = Modifier.size(84.dp).clickable { editImageFlow(c, "Capa", false, albCover, albTitle.trim(), c.app.name, 0) { p -> albCover = p } }) {
                     Art(if (albCover.isNotEmpty()) CoverStore.artFor(albCover) else randomCover, Modifier.fillMaxSize(), RoundedCornerShape(14.dp))
                     Box(
                         modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).size(26.dp).clip(CircleShape).background(PinkBrush),
@@ -677,7 +678,7 @@ fun PublishScreen(c: Ctx, start: String = "Música") {
             }
             Label("Capa")
             Row(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(modifier = Modifier.size(84.dp).clickable { pickCover() }) {
+                Box(modifier = Modifier.size(84.dp).clickable { editCover() }) {
                     Art(if (coverPath.isNotEmpty()) CoverStore.artFor(coverPath) else randomCover, Modifier.fillMaxSize(), RoundedCornerShape(14.dp))
                     Box(
                         modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).size(26.dp).clip(CircleShape).background(PinkBrush),
