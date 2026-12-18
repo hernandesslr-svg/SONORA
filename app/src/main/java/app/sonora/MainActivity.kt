@@ -173,7 +173,7 @@ fun SonoraApp(app: AppState, player: Player) {
                     }
                 }
                 if (top?.kind != "publish") MiniPlayer(c)
-                BottomBar(active = nav.tab, onTab = { nav.goTab(it) })
+                BottomBar(active = nav.tab, onTab = { nav.goTab(it) }, onCreate = if (app.isArtist) ({ c.sheet("create") }) else null)
             }
         }
         SheetHost(c)

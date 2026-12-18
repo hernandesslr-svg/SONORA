@@ -509,7 +509,7 @@ private fun NavItem(label: String, icon: ImageVector, iconOn: ImageVector, on: B
 
 // Início · Mix · Buscar · Biblioteca · Premium (o item ativo fica todo branco)
 @Composable
-fun BottomBar(active: Tab, onTab: (Tab) -> Unit) {
+fun BottomBar(active: Tab, onTab: (Tab) -> Unit, onCreate: (() -> Unit)? = null) {
     Column(modifier = Modifier.fillMaxWidth().background(S.BG)) {
         Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(S.LN))
         Row(
@@ -521,7 +521,7 @@ fun BottomBar(active: Tab, onTab: (Tab) -> Unit) {
             NavItem("Mix", Ico.Wave, Ico.WaveB, active == Tab.Mix) { onTab(Tab.Mix) }
             NavItem("Buscar", Ico.Search, Ico.SearchB, active == Tab.Search) { onTab(Tab.Search) }
             NavItem("Biblioteca", Ico.Library, Ico.LibraryB, active == Tab.Library) { onTab(Tab.Library) }
-            NavItem("Premium", Ico.Crown, Ico.CrownF, active == Tab.Premium) { onTab(Tab.Premium) }
+            if (onCreate != null) NavItem("Criar", Ico.Plus, Ico.Plus, false) { onCreate() }
         }
     }
 }

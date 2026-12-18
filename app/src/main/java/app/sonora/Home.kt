@@ -58,7 +58,7 @@ private fun WaveBars(modifier: Modifier = Modifier, count: Int, maxH: Int, minH:
 fun HomeScreen(c: Ctx) {
     val pad = PaddingValues(horizontal = 16.dp)
     Page(glow = true) {
-        TopBar { TopActions(c, plus = true, bell = false) }
+        TopBar { TopActions(c) }
 
         // Carrossel de banners (muda sozinho a cada 5 s)
         val newest = Catalog.allAlbums.maxByOrNull { it.year }

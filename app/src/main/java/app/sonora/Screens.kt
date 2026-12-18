@@ -284,7 +284,7 @@ fun MixScreen(c: Ctx) {
         else -> all
     }
     Page(glow = true) {
-        TopBar { TopActions(c, plus = true) }
+        TopBar { TopActions(c) }
         BigTitle("Mix", "Clipes dos artistas")
         ChipRow {
             listOf("Para você", "Seguindo").forEach { t -> PinkChip(t, tab == t) { tab = t } }
