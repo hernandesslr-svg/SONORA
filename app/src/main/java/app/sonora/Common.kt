@@ -68,7 +68,10 @@ class Ctx(val context: Context, val app: AppState, val player: Player, val nav: 
     fun close() { host.sheet = null }
     fun share(text: String) {
         try {
-            val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
+            val link = (if (Remote.base.isNotEmpty()) Remote.base else "https://github.com/hernandesslr-svg/SONORA/releases/download/sonora-apk/SONORA.apk") +
+                (if (Remote.base.isNotEmpty()) "/baixar?t=" + java.net.URLEncoder.encode(text, "UTF-8") else "")
+            val full = text + "\n\nBaixe o SONORA grátis: " + link
+            val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, full) }
             context.startActivity(Intent.createChooser(i, "Compartilhar"))
         } catch (e: Exception) { toast("Não foi possível compartilhar.") }
     }

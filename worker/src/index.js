@@ -41,6 +41,28 @@ export default {
     const m = req.method;
     if (m === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
 
+    // ── página de divulgação: o link que as pessoas recebem ao compartilhar ──
+    if ((path === "/baixar" || path === "/") && m === "GET") {
+      const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+      const msg = esc(clip(url.searchParams.get("t") || "Música independente, de graça.", 140));
+      const apk = "https://github.com/hernandesslr-svg/SONORA/releases/download/sonora-apk/SONORA.apk";
+      const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SONORA</title><meta name="theme-color" content="#0B0A0E">
+<meta property="og:title" content="SONORA"><meta property="og:description" content="${msg}"><meta property="og:type" content="website">
+<meta name="description" content="${msg}">
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0B0A0E;color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:24px}
+.c{max-width:420px;text-align:center}h1{font-size:44px;letter-spacing:6px;margin:0 0 8px;background:linear-gradient(90deg,#FF8A1F,#EC6A3E);-webkit-background-clip:text;background-clip:text;color:transparent}
+p{color:#A29DAD;font-size:17px;line-height:1.45;margin:8px 0}.m{color:#fff;font-size:20px;font-weight:600;margin:22px 0}
+a.b{display:block;margin:26px 0 12px;padding:16px;border-radius:30px;background:linear-gradient(90deg,#FF8A1F,#EC6A3E);color:#fff;font-weight:700;font-size:18px;text-decoration:none}
+small{color:#A29DAD;font-size:13px;line-height:1.5;display:block}</style></head><body><div class="c">
+<h1>SONORA</h1><p>O app de música para quem faz e ouve música independente.</p>
+<div class="m">${msg}</div>
+<a class="b" href="${apk}">Baixar para Android</a>
+<small>Abra o arquivo baixado e, se o Android pedir, permita instalar de fontes desconhecidas. É grátis.</small>
+</div></body></html>`;
+      return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" } });
+    }
+
     try {
       // ── login ou cadastro (se a conta ainda não existe no servidor, cria) ──
       if (path === "/auth" && m === "POST") {

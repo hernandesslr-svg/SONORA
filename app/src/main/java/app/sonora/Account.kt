@@ -301,6 +301,7 @@ fun AuthScreen(c: Ctx) {
                 }
                 Spacer(Modifier.height(14.dp))
                 PinkButton(if (create) "Criar conta" else "Entrar", modifier = Modifier.fillMaxWidth()) { submit() }
+                if (create) T("Ao criar a conta, você concorda em publicar só conteúdo seu ou que você tem autorização para usar.", 12f, false, S.MU, Modifier.padding(top = 10.dp, start = 4.dp, end = 4.dp))
             }
         }
     }
@@ -390,7 +391,10 @@ private fun MixCard(c: Ctx, p: Post, own: Boolean, modifier: Modifier) {
 fun ProfileScreen(c: Ctx) {
     val a = c.app
     Page(glow = true) {
-        DetailBar(c, "Perfil") { IconBtn(Ico.Gear, onClick = { c.nav.open("settings") }) }
+        DetailBar(c, "Perfil") {
+            if (a.isArtist) IconBtn(Ico.Share, onClick = { c.share("Ouça minhas músicas no SONORA! — ${a.name}") })
+            IconBtn(Ico.Gear, onClick = { c.nav.open("settings") })
+        }
         Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Avatar(a.avatarIndex, 104.dp)
             Row(modifier = Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -720,6 +724,10 @@ fun PublishScreen(c: Ctx, start: String = "Música") {
                         if (path.isEmpty()) {
                             busy = false
                             c.toast("Não consegui ler esse arquivo de áudio.")
+                        } else if (java.io.File(path).length() > 100L * 1024 * 1024) {
+                            java.io.File(path).delete()
+                            busy = false
+                            c.toast("O arquivo passa de 100 MB. Escolha um menor.")
                         } else {
                             val art = if (coverPath.isNotEmpty()) CoverStore.artFor(coverPath) else randomCover
                             val t = c.app.publishTrack(title.trim(), genre, explicit, art, if (fileDur > 0) fileDur else 180, path, coverPath, moods)

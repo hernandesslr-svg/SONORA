@@ -64,6 +64,8 @@ fun HomeScreen(c: Ctx) {
         if (c.app.showBanners) {
             val newest = Catalog.allAlbums.maxByOrNull { it.year }
             val slides = listOfNotNull(
+                if (c.app.isArtist) HomeBanner(1, "Divulgue suas músicas", "Publique uma música ou clipe e mande o link para seus fãs", "ARTISTA", "Publicar") { c.sheet("create") }
+                else HomeBanner(1, "Você faz música?", "Vire artista de graça e publique suas músicas e clipes", "ARTISTA", "Quero publicar") { c.sheet("beartist") },
                 newest?.let { al -> HomeBanner(0, "Álbum novo da semana", "${al.title} · ${al.trackIds.size} músicas", "NOVO", "Ouvir agora") { c.openAlbum(al.id) } },
                 HomeBanner(2, "Festa o fim de semana inteiro", "Músicas para a pista não esvaziar", "EM ALTA", "Tocar") { c.nav.open("mood", "Festa") },
                 HomeBanner(3, "Clipes do momento", "Veja o que está bombando no Mix", "MIX", "Abrir o Mix") { c.nav.goTab(Tab.Mix) }
