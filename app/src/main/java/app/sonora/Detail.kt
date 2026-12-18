@@ -447,7 +447,10 @@ fun SettingsScreen(c: Ctx) {
             Avatar(c.app.avatarIndex, 64.dp)
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
-                T(c.app.name, 22f, true, S.TX, maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    T(c.app.name, 22f, true, S.TX, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                    if (c.app.premium) { Spacer(Modifier.width(8.dp)); Ic(Ico.CrownF, 22.dp, Color(0xFFFFC53D)) }
+                }
                 Spacer(Modifier.height(4.dp))
                 Box(modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (c.app.premium) PinkBrush else SolidColor(Color(0xFF26222D))).padding(horizontal = 10.dp, vertical = 2.dp)) {
                     T(if (c.app.premium) "Premium ${c.app.plan}" else "Plano Grátis", 12f, true, Color.White)
@@ -455,11 +458,20 @@ fun SettingsScreen(c: Ctx) {
             }
             Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(Color(0x14FFFFFF)).clickable { c.sheet("name") }, contentAlignment = Alignment.Center) { Ic(Ico.Edit, 22.dp, S.TX) }
         }
+        val gold = Color(0xFFFFC53D)
         SetTitle("Plano")
         SetGroup {
-            SetItem(Ico.Crown, if (c.app.premium) "Gerenciar assinatura" else "Conhecer o Premium", if (c.app.premium) "Premium ${c.app.plan}" else "Sem anúncios e áudio em alta qualidade", last = true) { c.nav.goTab(Tab.Premium) }
+            SetItem(Ico.CrownF, if (c.app.premium) "Gerenciar assinatura" else "Conhecer o Premium", if (c.app.premium) "Premium ${c.app.plan}" else "Sem anúncios e áudio em alta qualidade", last = true, tint = gold) { c.nav.goTab(Tab.Premium) }
         }
-        SetTitle("Áudio")
+        SetTitle("Conta")
+        SetGroup {
+            SetItem(Ico.Edit, "Editar perfil", "Nome e foto") { c.sheet("name") }
+            SetItem(Ico.User, "E-mail", c.app.email, chevron = false) { }
+            if (c.app.isArtist) SetItem(Ico.Note, "Tipo de conta", "Artista · ${c.app.artistGenre}", chevron = false) { }
+            else SetItem(Ico.Note, "Virar artista", "Publique suas músicas e clipes") { c.sheet("beartist") }
+            SetItem(Ico.Back, "Sair da conta", last = true) { c.sheet("logout") }
+        }
+        SetTitle("Reprodução")
         SetGroup {
             Column(modifier = Modifier.padding(14.dp)) {
                 T("Qualidade da reprodução", 15f, false, S.MU)
@@ -471,17 +483,21 @@ fun SettingsScreen(c: Ctx) {
                     }
                 }
             }
+            Box(modifier = Modifier.padding(start = 14.dp).fillMaxWidth().height(1.dp).background(S.LN))
+            SetSwitch("Clipes do Mix começam sem som", "Você pode ligar o som em cada clipe", c.app.clipsMuted, last = true) { c.app.clipsMuted = it; c.app.save() }
         }
-        SetTitle("Conta")
+        SetTitle("Dados e armazenamento")
         SetGroup {
-            SetItem(Ico.User, "E-mail", c.app.email, chevron = false) { }
-            SetItem(Ico.Back, "Sair da conta", last = true) { c.sheet("logout") }
-        }
-        SetTitle("Dados do aparelho")
-        SetGroup {
+            SetSwitch("Enviar só no Wi-Fi", "Músicas, álbuns e clipes que você publica", c.app.wifiOnly) { c.app.wifiOnly = it; c.app.save() }
+            var cacheMb by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(Remote.cacheSize() / 1048576) }
+            SetItem(Ico.ArrowDown, "Limpar arquivos temporários", "Músicas e clipes baixados para ouvir · $cacheMb MB") { Remote.clearCache(); cacheMb = 0; c.toast("Arquivos temporários apagados") }
             SetItem(Ico.Clock, "Limpar buscas recentes") { c.app.searches.clear(); c.app.save(); c.toast("Buscas apagadas") }
             SetItem(Ico.Queue, "Limpar histórico de reprodução") { c.app.recents.clear(); c.app.save(); c.toast("Histórico apagado") }
             SetItem(Ico.ArrowDown, "Remover todos os downloads", last = true) { c.app.downloads.clear(); c.app.save(); c.toast("Downloads removidos") }
+        }
+        SetTitle("Sobre")
+        SetGroup {
+            SetItem(Ico.Note, "SONORA", "Versão ${BuildConfig.VERSION_NAME}", last = true, chevron = false) { }
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -501,13 +517,13 @@ private fun SetGroup(content: @Composable androidx.compose.foundation.layout.Col
 @Composable
 private fun SetItem(
     icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String = "",
-    last: Boolean = false, chevron: Boolean = true, onClick: () -> Unit
+    last: Boolean = false, chevron: Boolean = true, tint: Color = S.TX, onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(Color(0x14FFFFFF)), contentAlignment = Alignment.Center) { Ic(icon, 22.dp, S.TX) }
+        Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(Color(0x14FFFFFF)), contentAlignment = Alignment.Center) { Ic(icon, 22.dp, tint) }
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             T(title, 16f, false, S.TX, maxLines = 1)
@@ -550,4 +566,23 @@ fun QueueScreen(c: Ctx) {
             }
         }
     }
+}
+
+@Composable
+private fun SetSwitch(title: String, sub: String, on: Boolean, last: Boolean = false, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            T(title, 16f, false, S.TX)
+            if (sub.isNotEmpty()) T(sub, 13f, false, S.MU)
+        }
+        Spacer(Modifier.width(10.dp))
+        androidx.compose.material3.Switch(
+            checked = on, onCheckedChange = { onChange(it) },
+            colors = androidx.compose.material3.SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = S.PINK, uncheckedThumbColor = S.MU, uncheckedTrackColor = Color(0xFF26222D), uncheckedBorderColor = S.LN)
+        )
+    }
+    if (!last) Box(modifier = Modifier.padding(start = 14.dp).fillMaxWidth().height(1.dp).background(S.LN))
 }

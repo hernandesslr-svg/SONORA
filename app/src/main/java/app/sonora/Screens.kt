@@ -77,9 +77,9 @@ private fun ClipViewLocal(c: Ctx, postId: String, path: String) {
     val info by androidx.compose.runtime.produceState<ClipInfo?>(null, path) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { clipInfo(ctx, uri) }
     }
-    val ctl = remember(path) { VideoCtl(ctx, uri).also { it.loop = true; it.muted = false } }
+    val ctl = remember(path) { VideoCtl(ctx, uri).also { it.loop = true; it.muted = c.app.clipsMuted } }
     var userPaused by remember(path) { mutableStateOf(false) }
-    var muted by remember(path) { mutableStateOf(false) }
+    var muted by remember(path) { mutableStateOf(c.app.clipsMuted) }
     val active = ClipFocus.active == path
     val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * androidx.compose.ui.platform.LocalDensity.current.density
     androidx.compose.runtime.DisposableEffect(path) { onDispose { ClipFocus.cand.remove(path); ctl.release() } }

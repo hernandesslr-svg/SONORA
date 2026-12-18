@@ -17,7 +17,23 @@ object Remote {
     private val handler = Handler(Looper.getMainLooper())
     private var dir: File? = null
 
+    private var appCtx: Context? = null
+
+    // Está em Wi-Fi (ou cabo)? Usado pela opção "enviar só no Wi-Fi".
+    fun onWifi(): Boolean {
+        return try {
+            val cm = appCtx?.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return true
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
+        } catch (_: Exception) { true }
+    }
+
+    // Arquivos baixados do servidor (músicas, capas e clipes) guardados no aparelho.
+    fun cacheSize(): Long = dir?.listFiles()?.sumOf { it.length() } ?: 0L
+    fun clearCache() { dir?.listFiles()?.forEach { try { it.delete() } catch (_: Exception) { } } }
+
     fun init(ctx: Context) {
+        appCtx = ctx.applicationContext
         if (dir == null) dir = File(ctx.cacheDir, "remote").also { it.mkdirs() }
     }
 

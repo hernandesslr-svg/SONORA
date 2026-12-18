@@ -28,6 +28,8 @@ class AppState(private val ctx: Context) {
     var hadPremium by mutableStateOf(false)
     var plan by mutableStateOf("Mensal")
     var quality by mutableStateOf("Normal")
+    var clipsMuted by mutableStateOf(false)
+    var wifiOnly by mutableStateOf(false)
     var unread by mutableStateOf(0)
     // Tipo de conta: "" (ainda não escolheu), "user" (só ouve) ou "artist" (ouve e publica).
     var accountType by mutableStateOf("")
@@ -93,7 +95,7 @@ class AppState(private val ctx: Context) {
             premium = o.optBoolean("premium")
             hadPremium = o.optBoolean("hadPremium")
             plan = o.optString("plan", "Mensal")
-            quality = o.optString("quality", "Normal")
+            quality = o.optString("quality", "Normal"); clipsMuted = o.optBoolean("clipsMuted", false); wifiOnly = o.optBoolean("wifiOnly", false)
             unread = o.optInt("unread", 0)
             accountType = o.optString("accountType", "")
             artistGenre = o.optString("artistGenre", "Pop")
@@ -166,7 +168,7 @@ class AppState(private val ctx: Context) {
         o.put("premium", premium)
         o.put("hadPremium", hadPremium)
         o.put("plan", plan)
-        o.put("quality", quality)
+        o.put("quality", quality); o.put("clipsMuted", clipsMuted); o.put("wifiOnly", wifiOnly)
         o.put("unread", unread)
         o.put("accountType", accountType)
         o.put("artistGenre", artistGenre)
@@ -385,13 +387,14 @@ class AppState(private val ctx: Context) {
     fun pushPending() {
         val tk = token
         if (!Remote.enabled || tk.isEmpty() || pushing) return
-        val tracks = myTracks.filter { it.id !in synced && it.file.isNotEmpty() && !it.file.startsWith("http") }
-        val albums = myAlbums.filter { ("al:" + it.id) !in synced }
-        val posts = myPosts.filter { it.id !in synced && it.video.isNotEmpty() && !it.video.startsWith("http") }
+        val heavyOk = !wifiOnly || Remote.onWifi()
+        val tracks = if (!heavyOk) emptyList() else myTracks.filter { it.id !in synced && it.file.isNotEmpty() && !it.file.startsWith("http") }
+        val albums = if (!heavyOk) emptyList() else myAlbums.filter { ("al:" + it.id) !in synced }
+        val posts = if (!heavyOk) emptyList() else myPosts.filter { it.id !in synced && it.video.isNotEmpty() && !it.video.startsWith("http") }
         val dels = pendingDel.toList()
         val pings = pendingPings.toList()
         val ph = photo
-        val photoDirty = ph != photoSynced && (ph.isEmpty() || java.io.File(ph).exists())
+        val photoDirty = heavyOk && ph != photoSynced && (ph.isEmpty() || java.io.File(ph).exists())
         if (tracks.isEmpty() && albums.isEmpty() && posts.isEmpty() && dels.isEmpty() && pings.isEmpty() && !photoDirty) return
         pushing = true
         val tyNow = accountType; val gNow = artistGenre; val nmNow = name
@@ -552,7 +555,7 @@ class AppState(private val ctx: Context) {
 
     fun reset() {
         artistGenre = "Pop"; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
-        premium = false; plan = "Mensal"; quality = "Normal"; unread = 0
+        premium = false; plan = "Mensal"; quality = "Normal"; clipsMuted = false; wifiOnly = false; unread = 0
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
         followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); pendingPings.clear(); myListeners = 0; myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0; token = ""; uid = ""; synced.clear(); pendingDel.clear()
         save()
@@ -569,7 +572,7 @@ class AppState(private val ctx: Context) {
     // Limpa tudo da memória (a conta atual continua guardada no aparelho).
     private fun wipe() {
         accountType = ""; artistGenre = "Pop"; gender = "o"; about = ""; photo = ""; photoSynced = ""; myTracks.clear(); myPosts.clear(); Catalog.extra.clear(); Catalog.me = null
-        name = "João"; premium = false; hadPremium = false; plan = "Mensal"; quality = "Normal"; unread = 0
+        name = "João"; premium = false; hadPremium = false; plan = "Mensal"; quality = "Normal"; clipsMuted = false; wifiOnly = false; unread = 0
         liked.clear(); recents.clear(); playlists.clear(); savedPlaylists.clear(); savedAlbums.clear()
         followed.clear(); downloads.clear(); searches.clear(); likedPosts.clear(); savedPosts.clear(); comments.clear(); clipViews.clear(); viewedClips.clear(); watchSecs.clear(); pendingPings.clear(); myListeners = 0; myAlbums.clear(); Catalog.extraAlbums.clear(); trackPlays.clear(); playedTracks.clear(); lastTrack = ""; lastPos = 0; token = ""; uid = ""; synced.clear(); pendingDel.clear()
         Catalog.remoteArtists.clear(); Catalog.remoteTracks.clear(); Catalog.remoteAlbums.clear(); Catalog.remotePosts.clear()

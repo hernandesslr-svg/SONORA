@@ -340,6 +340,10 @@ fun ProfileScreen(c: Ctx) {
             Avatar(a.avatarIndex, 104.dp)
             Row(modifier = Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 T(a.name, 26f, true, S.TX, maxLines = 1)
+                if (a.premium) {
+                    Spacer(Modifier.width(8.dp))
+                    Ic(Ico.CrownF, 24.dp, Color(0xFFFFC53D))
+                }
                 if (a.isVerifiedArtist) {
                     Spacer(Modifier.width(8.dp))
                     Verified(20.dp)
