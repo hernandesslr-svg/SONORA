@@ -434,12 +434,14 @@ fun NotifsScreen(c: Ctx) {
 }
 
 // ───────────── Configurações / perfil ─────────────
+private val GoldC = Color(0xFFFFC53D)
+
 @Composable
 fun SettingsScreen(c: Ctx) {
     Page(glow = true) {
         DetailBar(c, "Configurações")
-        val cardShape = RoundedCornerShape(18.dp)
-        // Cabeçalho com foto, nome e plano
+        val cardShape = RoundedCornerShape(20.dp)
+        // Cartão do perfil
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(cardShape).background(S.CARD).border(1.dp, S.LN, cardShape).padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -449,90 +451,169 @@ fun SettingsScreen(c: Ctx) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     T(c.app.name, 22f, true, S.TX, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-                    if (c.app.premium) { Spacer(Modifier.width(8.dp)); Ic(Ico.CrownF, 22.dp, Color(0xFFFFC53D)) }
+                    if (c.app.premium) { Spacer(Modifier.width(8.dp)); Ic(Ico.CrownF, 22.dp, GoldC) }
                 }
-                Spacer(Modifier.height(4.dp))
-                Box(modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (c.app.premium) PinkBrush else SolidColor(Color(0xFF26222D))).padding(horizontal = 10.dp, vertical = 2.dp)) {
-                    T(if (c.app.premium) "Premium ${c.app.plan}" else "Plano Grátis", 12f, true, Color.White)
+                T(maskMail(c.app.email), 14f, false, S.MU, maxLines = 1)
+                Spacer(Modifier.height(6.dp))
+                Box(modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFF26222D)).padding(horizontal = 10.dp, vertical = 2.dp)) {
+                    T((if (c.app.isArtist) "Artista · " else "") + (if (c.app.premium) "Premium ${c.app.plan}" else "Plano Grátis"), 12f, false, S.MU)
                 }
             }
             Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(Color(0x14FFFFFF)).clickable { c.sheet("name") }, contentAlignment = Alignment.Center) { Ic(Ico.Edit, 22.dp, S.TX) }
         }
-        val gold = Color(0xFFFFC53D)
-        SetTitle("Plano")
-        SetGroup {
-            SetItem(Ico.CrownF, if (c.app.premium) "Gerenciar assinatura" else "Conhecer o Premium", if (c.app.premium) "Premium ${c.app.plan}" else "Sem anúncios e áudio em alta qualidade", last = true, tint = gold) { c.nav.goTab(Tab.Premium) }
-        }
-        SetTitle("Conta")
-        SetGroup {
-            var showMail by remember { mutableStateOf(false) }
-            SetItem(Ico.Edit, "Editar perfil", "Nome e foto") { c.sheet("name") }
-            SetItem(Ico.User, "E-mail", if (showMail) c.app.email else maskMail(c.app.email), chevron = false) { showMail = !showMail }
-            if (c.app.isArtist) SetItem(Ico.Note, "Tipo de conta", "Artista · ${c.app.artistGenre}", last = true, chevron = false) { }
-            else SetItem(Ico.Note, "Virar artista", "Publique suas músicas e clipes", last = true) { c.sheet("beartist") }
-        }
-        SetTitle("Segurança")
-        SetGroup {
-            if (!c.app.isGoogleAccount) SetItem(Ico.Lock, "Mudar senha") { c.sheet("chpass") }
-            SetItem(Ico.Trash, "Excluir minha conta", "Apaga a conta e tudo que você publicou", last = true, tint = Color(0xFFC9525F)) { c.sheet("delaccount") }
-        }
-        SetTitle("Privacidade")
-        SetGroup {
-            SetSwitch("Contar minhas ouvidas", "Desligue para ouvir sem entrar nos números dos artistas", c.app.shareListening) { c.app.shareListening = it; c.app.save() }
-            SetSwitch("Ocultar conteúdo explícito", "Esconde músicas marcadas como explícitas", c.app.hideExplicit) {
-                c.app.hideExplicit = it; Catalog.hideExplicitState.value = it; c.app.save()
-            }
-            SetItem(Ico.Eye, "Privacidade e dados", "O que o SONORA guarda sobre você", last = true) { c.sheet("privacy") }
-        }
-        SetTitle("Reprodução")
-        SetGroup {
-            Column(modifier = Modifier.padding(14.dp)) {
-                T("Qualidade da reprodução", 15f, false, S.MU)
+        // Cartão dourado do Premium
+        val gShape = RoundedCornerShape(20.dp)
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(gShape)
+                .background(Brush.linearGradient(listOf(Color(0xFF5B3A0C), Color(0xFFB7791F), Color(0xFFE0A030))))
+                .clickable { c.nav.goTab(Tab.Premium) }.padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                T("PREMIUM", 12f, true, Color(0xFFFFE3A0))
+                T(if (c.app.premium) "Plano ${c.app.plan} ativo" else "Sem anúncios e áudio em alta qualidade", 19f, true, Color.White)
                 Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PinkChip("Normal · 128 kbps", c.app.quality == "Normal") { c.app.quality = "Normal"; c.app.save() }
-                    PinkChip("Alta · 320 kbps", c.app.quality == "Alta") {
+                Box(modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Color.White).padding(horizontal = 18.dp, vertical = 9.dp)) {
+                    T(if (c.app.premium) "Gerenciar assinatura" else "Conhecer o Premium", 14f, true, Color(0xFF111111))
+                }
+            }
+            Ic(Ico.CrownF, 54.dp, Color(0x66FFE3A0))
+        }
+        Spacer(Modifier.height(10.dp))
+        SetGroup {
+            SetItem(Ico.User, "Conta e segurança", "Perfil, senha e tipo de conta") { c.nav.open("setacc") }
+            SetItem(Ico.Lock, "Privacidade", "Suas ouvidas e conteúdo explícito") { c.nav.open("setpriv") }
+            SetItem(Ico.Headphones, "Reprodução", "Qualidade, sono e clipes") { c.nav.open("setplay") }
+            SetItem(Ico.ArrowDown, "Dados e armazenamento", "Wi-Fi e arquivos temporários") { c.nav.open("setdata") }
+            SetItem(Ico.Note, "Sobre o SONORA", "Versão ${BuildConfig.VERSION_NAME}", last = true) { c.sheet("privacy") }
+        }
+        Spacer(Modifier.height(18.dp))
+        Box(
+            modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(50.dp).clip(RoundedCornerShape(25.dp)).background(S.CARD).border(1.dp, S.LN, RoundedCornerShape(25.dp)).clickable { c.sheet("logout") },
+            contentAlignment = Alignment.Center
+        ) { T("Sair da conta", 16f, false, S.TX) }
+        T("SONORA · versão ${BuildConfig.VERSION_NAME}", 12f, false, S.MU, Modifier.fillMaxWidth().padding(top = 16.dp), center = true)
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+// Subtelas das Configurações: setacc, setpriv, setplay, setdata
+@Composable
+fun SettingsSub(c: Ctx, kind: String) {
+    Page(glow = true) {
+        when (kind) {
+            "setacc" -> {
+                DetailBar(c, "Conta e segurança")
+                SetTitle("Perfil")
+                SetGroup {
+                    var showMail by remember { mutableStateOf(false) }
+                    SetItem(Ico.Edit, "Editar perfil", "Nome e foto") { c.sheet("name") }
+                    SetItem(Ico.User, "E-mail", if (showMail) c.app.email else maskMail(c.app.email), chevron = false) { showMail = !showMail }
+                    if (c.app.isArtist) SetItem(Ico.Note, "Tipo de conta", "Artista · ${c.app.artistGenre}", last = true, chevron = false) { }
+                    else SetItem(Ico.Note, "Virar artista", "Publique suas músicas e clipes", last = true) { c.sheet("beartist") }
+                }
+                if (!c.app.isGoogleAccount) {
+                    SetTitle("Segurança")
+                    SetGroup { SetItem(Ico.Lock, "Mudar senha", "Troca a senha e sai dos outros aparelhos", last = true) { c.sheet("chpass") } }
+                }
+                SetTitle("Zona de risco")
+                val red = Color(0xFFC9525F)
+                val rs = RoundedCornerShape(18.dp)
+                Column(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(rs).background(S.CARD).border(1.dp, red.copy(alpha = 0.45f), rs).padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) { Ic(Ico.Trash, 20.dp, red); Spacer(Modifier.width(10.dp)); T("Excluir minha conta", 16f, true, red) }
+                    T("Apaga a conta e tudo que você publicou (músicas, álbuns e clipes). Não dá para desfazer.", 13f, false, S.MU, Modifier.padding(top = 6.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Box(modifier = Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, red, RoundedCornerShape(22.dp)).clickable { c.sheet("delaccount") }, contentAlignment = Alignment.Center) {
+                        T("Excluir conta", 15f, true, red)
+                    }
+                }
+            }
+            "setpriv" -> {
+                DetailBar(c, "Privacidade")
+                SetTitle("Privacidade")
+                SetGroup {
+                    SetSwitch("Contar minhas ouvidas", "Desligue para ouvir sem entrar nos números dos artistas", c.app.shareListening) { c.app.shareListening = it; c.app.save() }
+                    SetSwitch("Ocultar conteúdo explícito", "Esconde músicas marcadas como explícitas", c.app.hideExplicit) {
+                        c.app.hideExplicit = it; Catalog.hideExplicitState.value = it; c.app.save()
+                    }
+                    SetItem(Ico.Eye, "O que o SONORA guarda", "Leia em poucas linhas", last = true) { c.sheet("privacy") }
+                }
+            }
+            "setplay" -> {
+                DetailBar(c, "Reprodução")
+                SetTitle("Qualidade do áudio")
+                Row(modifier = Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QualityCard("Normal", "128 kbps · gasta menos dados", c.app.quality == "Normal", false, Modifier.weight(1f)) { c.app.quality = "Normal"; c.app.save() }
+                    QualityCard("Alta", "320 kbps · som melhor", c.app.quality == "Alta", true, Modifier.weight(1f)) {
                         if (c.isPremiumOr("O áudio de alta qualidade é do plano Premium.")) { c.app.quality = "Alta"; c.app.save() }
                     }
                 }
-            }
-            Box(modifier = Modifier.padding(start = 14.dp).fillMaxWidth().height(1.dp).background(S.LN))
-            SetSwitch("Clipes do Mix começam sem som", "Você pode ligar o som em cada clipe", c.app.clipsMuted) { c.app.clipsMuted = it; c.app.save() }
-            SetSwitch("Continuar de onde parei", "Ao abrir o app, deixa pronta a última música", c.app.resumeLast) { c.app.resumeLast = it; c.app.save() }
-            Box(modifier = Modifier.padding(start = 14.dp).fillMaxWidth().height(1.dp).background(S.LN))
-            Column(modifier = Modifier.padding(14.dp)) {
+                SetTitle("Ao tocar")
+                SetGroup {
+                    SetSwitch("Continuar de onde parei", "Deixa pronta a última música", c.app.resumeLast) { c.app.resumeLast = it; c.app.save() }
+                    SetSwitch("Clipes do Mix sem som", "Você liga o som em cada clipe", c.app.clipsMuted, last = true) { c.app.clipsMuted = it; c.app.save() }
+                }
+                SetTitle("Temporizador de sono")
                 val left = kotlin.math.ceil(c.player.sleepLeft / 60f).toInt()
-                T(if (c.player.sleepMin > 0) "Temporizador de sono · faltam $left min" else "Temporizador de sono", 15f, false, S.MU)
-                Spacer(Modifier.height(10.dp))
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf(0 to "Desligado", 15 to "15 min", 30 to "30 min", 45 to "45 min", 60 to "1 hora").forEach { (m, label) ->
-                        PinkChip(label, c.player.sleepMin == m) { c.player.setSleep(m); if (m > 0) c.toast("A música para em $label.") }
+                val ss = RoundedCornerShape(18.dp)
+                Column(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(ss).background(S.CARD).border(1.dp, S.LN, ss).padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) { Ic(Ico.Moon, 22.dp, S.TX); Spacer(Modifier.width(10.dp)); T("Pausar a música depois de", 16f, false, S.TX) }
+                    Spacer(Modifier.height(14.dp))
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(0 to "Desligado", 15 to "15 min", 30 to "30 min", 45 to "45 min", 60 to "1 hora").forEach { (m, label) ->
+                            PinkChip(label, c.player.sleepMin == m) { c.player.setSleep(m); if (m > 0) c.toast("A música para em $label.") }
+                        }
+                    }
+                    if (c.player.sleepMin > 0) T("Faltam $left min para pausar", 13f, false, S.MU, Modifier.padding(top = 12.dp))
+                }
+            }
+            else -> {
+                DetailBar(c, "Dados e armazenamento")
+                SetTitle("Armazenamento")
+                var cacheMb by remember { mutableStateOf(Remote.cacheSize() / 1048576) }
+                val ss = RoundedCornerShape(18.dp)
+                Column(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(ss).background(S.CARD).border(1.dp, S.LN, ss).padding(16.dp)) {
+                    Row { T("Arquivos temporários", 15f, false, S.TX, Modifier.weight(1f)); T("$cacheMb MB", 15f, false, S.MU) }
+                    Spacer(Modifier.height(6.dp))
+                    T("Músicas e clipes baixados para ouvir.", 13f, false, S.MU)
+                    Spacer(Modifier.height(14.dp))
+                    Box(modifier = Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, S.LN, RoundedCornerShape(22.dp)).clickable { Remote.clearCache(); cacheMb = 0; c.toast("Arquivos temporários apagados") }, contentAlignment = Alignment.Center) {
+                        T("Limpar arquivos temporários", 15f, false, S.TX)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                SetGroup {
+                    SetSwitch("Enviar só no Wi-Fi", "Músicas, álbuns e clipes que você publica", c.app.wifiOnly, last = true) { c.app.wifiOnly = it; c.app.save() }
+                }
+                Spacer(Modifier.height(12.dp))
+                var more by remember { mutableStateOf(false) }
+                SetGroup {
+                    SetItem(Ico.Gear, "Mais opções", if (more) "Toque para esconder" else "Limpar buscas, histórico e downloads", last = !more) { more = !more }
+                    if (more) {
+                        SetItem(Ico.Clock, "Limpar buscas recentes") { c.app.searches.clear(); c.app.save(); c.toast("Buscas apagadas") }
+                        SetItem(Ico.Queue, "Limpar histórico de reprodução") { c.app.recents.clear(); c.app.save(); c.toast("Histórico apagado") }
+                        SetItem(Ico.ArrowDown, "Remover todos os downloads", last = true) { c.app.downloads.clear(); c.app.save(); c.toast("Downloads removidos") }
                     }
                 }
             }
         }
-        SetTitle("Dados e armazenamento")
-        SetGroup {
-            var more by remember { mutableStateOf(false) }
-            SetSwitch("Enviar só no Wi-Fi", "Músicas, álbuns e clipes que você publica", c.app.wifiOnly) { c.app.wifiOnly = it; c.app.save() }
-            var cacheMb by remember { mutableStateOf(Remote.cacheSize() / 1048576) }
-            SetItem(Ico.ArrowDown, "Limpar arquivos temporários", "Músicas e clipes baixados para ouvir · $cacheMb MB") { Remote.clearCache(); cacheMb = 0; c.toast("Arquivos temporários apagados") }
-            SetItem(Ico.Gear, "Mais opções", if (more) "Toque para esconder" else "Limpar buscas, histórico e downloads", last = !more) { more = !more }
-            if (more) {
-                SetItem(Ico.Clock, "Limpar buscas recentes") { c.app.searches.clear(); c.app.save(); c.toast("Buscas apagadas") }
-                SetItem(Ico.Queue, "Limpar histórico de reprodução") { c.app.recents.clear(); c.app.save(); c.toast("Histórico apagado") }
-                SetItem(Ico.ArrowDown, "Remover todos os downloads", last = true) { c.app.downloads.clear(); c.app.save(); c.toast("Downloads removidos") }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun QualityCard(title: String, sub: String, selected: Boolean, premium: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = modifier.clip(shape).background(S.CARD).border(if (selected) 2.dp else 1.dp, if (selected) S.PINK else S.LN, shape).clickable { onClick() }.padding(14.dp)
+    ) {
+        T(title, 16f, true, S.TX)
+        T(sub, 13f, false, S.MU)
+        if (premium) {
+            Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Ic(Ico.CrownF, 14.dp, GoldC); Spacer(Modifier.width(5.dp)); T("Premium", 12f, true, GoldC)
             }
         }
-        SetTitle("Sobre")
-        SetGroup {
-            SetItem(Ico.Note, "SONORA", "Versão ${BuildConfig.VERSION_NAME}", last = true, chevron = false) { }
-        }
-        Spacer(Modifier.height(16.dp))
-        SetGroup {
-            SetItem(Ico.Back, "Sair da conta", last = true) { c.sheet("logout") }
-        }
-        Spacer(Modifier.height(24.dp))
     }
 }
 

@@ -342,7 +342,10 @@ private fun DeleteAccountModal(c: Ctx) {
 @Composable
 private fun PrivacyModal(c: Ctx) {
     Modal(onDismiss = { c.close() }) {
-        T("Privacidade e dados", 22f, true, S.TX)
+        T("Sobre o SONORA", 22f, true, S.TX)
+        T("Versão ${BuildConfig.VERSION_NAME}", 13f, false, S.MU)
+        Spacer(Modifier.height(10.dp))
+        T("Privacidade e dados", 16f, true, S.TX)
         Spacer(Modifier.height(10.dp))
         T("O que fica guardado na sua conta: e-mail, nome, foto, tipo de perfil e o que você publica (músicas, álbuns e clipes). A senha é guardada de forma protegida, nunca em texto aberto.", 15f, false, S.MU)
         Spacer(Modifier.height(8.dp))

@@ -159,6 +159,7 @@ fun SonoraApp(app: AppState, player: Player) {
                             "list" -> ListScreen(c, top.arg)
                             "notifs" -> NotifsScreen(c)
                             "settings" -> SettingsScreen(c)
+                            "setacc", "setpriv", "setplay", "setdata" -> SettingsSub(c, top.kind)
                             "queue" -> QueueScreen(c)
                             else -> HomeScreen(c)
                         }
