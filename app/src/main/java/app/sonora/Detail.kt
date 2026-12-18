@@ -585,7 +585,7 @@ fun SettingsSub(c: Ctx, kind: String) {
                     T("Tamanho do texto", 16f, false, S.TX)
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Normal", "Grande", "Maior").forEach { s -> PinkChip(s, c.app.textSize == s) { c.app.setTextSize(s) } }
+                        listOf("Normal", "Grande", "Maior").forEach { s -> PinkChip(s, c.app.textSize == s) { c.app.changeTextSize(s) } }
                     }
                     T("Assim fica o texto no app todo.", 15f, false, S.MU, Modifier.padding(top = 14.dp))
                 }

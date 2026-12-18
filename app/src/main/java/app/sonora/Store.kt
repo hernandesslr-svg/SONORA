@@ -38,7 +38,7 @@ class AppState(private val ctx: Context) {
     var showBanners by mutableStateOf(true)
     var dataSaver by mutableStateOf(false)
     var eqPreset by mutableStateOf("Desligado")
-    fun setTextSize(s: String) { textSize = s; applyLook(); save() }
+    fun changeTextSize(s: String) { textSize = s; applyLook(); save() }
     fun applyLook() {
         TextScale.v.value = when (textSize) { "Grande" -> 1.12f; "Maior" -> 1.25f; else -> 1f }
         Remote.dataSaver = dataSaver
