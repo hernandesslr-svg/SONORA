@@ -121,7 +121,7 @@ private fun ClipViewLocal(c: Ctx, postId: String, path: String) {
             kotlinx.coroutines.delay(1000)
             val t = (c.app.watchSecs[postId] ?: 0) + 1
             c.app.watchSecs[postId] = t
-            if (t >= 60) c.app.addView(postId)
+            if (t >= 30) c.app.addView(postId)
         }
     }
     androidx.compose.runtime.LaunchedEffect(playing) {
