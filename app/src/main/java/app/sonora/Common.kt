@@ -126,9 +126,9 @@ fun AvatarBtn(c: Ctx) {
 @Composable
 fun PublishBtn(c: Ctx) {
     Box(
-        modifier = Modifier.padding(horizontal = 4.dp).size(36.dp).clip(CircleShape).background(PinkBrush).clickable { c.sheet("create") },
+        modifier = Modifier.padding(start = 4.dp, end = 16.dp).size(36.dp).clip(CircleShape).clickable { c.sheet("create") },
         contentAlignment = Alignment.Center
-    ) { Ic(Ico.Plus, 22.dp, Color.White) }
+    ) { Ic(Ico.Plus, 28.dp, Color.White) }
 }
 
 // Foto da categoria: a capa da música mais ouvida do gênero (se não houver, o gradiente).
