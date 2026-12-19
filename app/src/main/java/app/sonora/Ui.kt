@@ -247,22 +247,40 @@ object CoverStore {
 
     private val focus = HashMap<Int, Pair<Float, Float>>()
 
-    // Ponto do rosto (0..1) na capa, para os recortes sempre mostrarem a pessoa. Só acha rosto de gente.
+    // Procura um rosto de gente na imagem (já pequena) e devolve o centro dele (0..1).
+    private fun faceIn(small: android.graphics.Bitmap): Pair<Float, Float>? {
+        val bmp = small.copy(android.graphics.Bitmap.Config.RGB_565, false) ?: return null
+        val w = bmp.width
+        val h = bmp.height
+        val faces = arrayOfNulls<android.media.FaceDetector.Face>(4)
+        val n = android.media.FaceDetector(w, h, 4).findFaces(bmp, faces)
+        var best: android.media.FaceDetector.Face? = null
+        for (k in 0 until n) { val f = faces[k] ?: continue; if (best == null || f.eyesDistance() > best.eyesDistance()) best = f }
+        val f = best ?: return null
+        val mid = android.graphics.PointF()
+        f.getMidPoint(mid)
+        return Pair((mid.x / w).coerceIn(0f, 1f), ((mid.y + f.eyesDistance() * 0.35f) / h).coerceIn(0f, 1f))
+    }
+
+    // Ponto do rosto na capa, para os recortes sempre mostrarem a pessoa.
+    // Tenta de pé e deitado; sem rosto achado, foto vertical fica focada no alto (onde costuma estar a cabeça).
     private fun findFace(b: android.graphics.Bitmap): Pair<Float, Float>? {
         return try {
             val sc = 320f / maxOf(b.width, b.height).toFloat()
             var w = (b.width * sc).toInt().coerceAtLeast(16)
             val h = (b.height * sc).toInt().coerceAtLeast(16)
             w -= w % 2
-            val small = android.graphics.Bitmap.createScaledBitmap(b, w, h, true).copy(android.graphics.Bitmap.Config.RGB_565, false) ?: return null
-            val faces = arrayOfNulls<android.media.FaceDetector.Face>(4)
-            val n = android.media.FaceDetector(w, h, 4).findFaces(small, faces)
-            var best: android.media.FaceDetector.Face? = null
-            for (k in 0 until n) { val f = faces[k] ?: continue; if (best == null || f.eyesDistance() > best.eyesDistance()) best = f }
-            val f = best ?: return null
-            val mid = android.graphics.PointF()
-            f.getMidPoint(mid)
-            Pair((mid.x / w).coerceIn(0f, 1f), ((mid.y + f.eyesDistance() * 0.35f) / h).coerceIn(0f, 1f))
+            val small = android.graphics.Bitmap.createScaledBitmap(b, w, h, true)
+            faceIn(small)?.let { return it }
+            for (deg in intArrayOf(90, 270)) {
+                val m = android.graphics.Matrix()
+                m.postRotate(deg.toFloat())
+                var rot = android.graphics.Bitmap.createBitmap(small, 0, 0, small.width, small.height, m, true)
+                if (rot.width % 2 != 0) rot = android.graphics.Bitmap.createBitmap(rot, 0, 0, rot.width - 1, rot.height)
+                val r = faceIn(rot) ?: continue
+                return if (deg == 90) Pair(r.second, 1f - r.first) else Pair(1f - r.second, r.first)
+            }
+            if (b.height > b.width * 1.15f) Pair(0.5f, 0.28f) else null
         } catch (_: Throwable) { null }
     }
 
