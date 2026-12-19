@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -244,10 +245,34 @@ object CoverStore {
         } catch (_: Exception) { null }
     }
 
+    private val focus = HashMap<Int, Pair<Float, Float>>()
+
+    // Ponto do rosto (0..1) na capa, para os recortes sempre mostrarem a pessoa. Só acha rosto de gente.
+    private fun findFace(b: android.graphics.Bitmap): Pair<Float, Float>? {
+        return try {
+            val sc = 320f / maxOf(b.width, b.height).toFloat()
+            var w = (b.width * sc).toInt().coerceAtLeast(16)
+            val h = (b.height * sc).toInt().coerceAtLeast(16)
+            w -= w % 2
+            val small = android.graphics.Bitmap.createScaledBitmap(b, w, h, true).copy(android.graphics.Bitmap.Config.RGB_565, false) ?: return null
+            val faces = arrayOfNulls<android.media.FaceDetector.Face>(4)
+            val n = android.media.FaceDetector(w, h, 4).findFaces(small, faces)
+            var best: android.media.FaceDetector.Face? = null
+            for (k in 0 until n) { val f = faces[k] ?: continue; if (best == null || f.eyesDistance() > best.eyesDistance()) best = f }
+            val f = best ?: return null
+            val mid = android.graphics.PointF()
+            f.getMidPoint(mid)
+            Pair((mid.x / w).coerceIn(0f, 1f), ((mid.y + f.eyesDistance() * 0.35f) / h).coerceIn(0f, 1f))
+        } catch (_: Throwable) { null }
+    }
+
+    fun focusOf(art: Int): Pair<Float, Float>? = focus[art]
+
     fun bitmap(art: Int): androidx.compose.ui.graphics.ImageBitmap? {
         if (art < 1000) return null
         cache[art]?.let { return it }
         val b = rawBitmap(art, 600) ?: return null
+        findFace(b)?.let { focus[art] = it }
         val ib = b.asImageBitmap()
         cache[art] = ib
         return ib
@@ -261,7 +286,23 @@ fun Art(i: Int, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape
     Box(
         modifier = modifier.clip(shape).background(Brush.linearGradient(listOf(Color(c[0]), Color(c[1]), Color(c[2])))),
         content = {
-            if (bmp != null) androidx.compose.foundation.Image(
+            val fc = if (bmp != null) CoverStore.focusOf(i) else null
+            if (bmp != null && fc != null) {
+                // Recorte centrado no rosto
+                androidx.compose.foundation.Canvas(modifier = Modifier.matchParentSize()) {
+                    val dw = size.width.toInt().coerceAtLeast(1)
+                    val dh = size.height.toInt().coerceAtLeast(1)
+                    val scale = maxOf(dw.toFloat() / bmp.width, dh.toFloat() / bmp.height)
+                    val sw = (dw / scale).toInt().coerceIn(1, bmp.width)
+                    val sh = (dh / scale).toInt().coerceIn(1, bmp.height)
+                    val sx = (fc.first * bmp.width - sw / 2f).toInt().coerceIn(0, bmp.width - sw)
+                    val sy = (fc.second * bmp.height - sh / 2f).toInt().coerceIn(0, bmp.height - sh)
+                    drawImage(
+                        bmp, srcOffset = androidx.compose.ui.unit.IntOffset(sx, sy), srcSize = androidx.compose.ui.unit.IntSize(sw, sh),
+                        dstSize = androidx.compose.ui.unit.IntSize(dw, dh), filterQuality = FilterQuality.Medium
+                    )
+                }
+            } else if (bmp != null) androidx.compose.foundation.Image(
                 bitmap = bmp, contentDescription = null,
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                 modifier = Modifier.matchParentSize()
