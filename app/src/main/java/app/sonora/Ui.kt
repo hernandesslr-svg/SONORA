@@ -262,6 +262,49 @@ object CoverStore {
         return Pair((mid.x / w).coerceIn(0f, 1f), ((mid.y + f.eyesDistance() * 0.35f) / h).coerceIn(0f, 1f))
     }
 
+    // Sem rosto de gente (desenho, anime, bicho, arte): foca onde há mais detalhe e cor de pele, com preferência pelo alto.
+    private fun salientFocus(b: android.graphics.Bitmap): Pair<Float, Float>? {
+        val sc = 96f / maxOf(b.width, b.height).toFloat()
+        val w = (b.width * sc).toInt().coerceAtLeast(8)
+        val h = (b.height * sc).toInt().coerceAtLeast(8)
+        val s = android.graphics.Bitmap.createScaledBitmap(b, w, h, true)
+        val px = IntArray(w * h)
+        s.getPixels(px, 0, w, 0, 0, w, h)
+        val lum = FloatArray(w * h)
+        val score = FloatArray(w * h)
+        for (k in px.indices) {
+            val r = (px[k] shr 16) and 255; val g = (px[k] shr 8) and 255; val bl = px[k] and 255
+            lum[k] = (299 * r + 587 * g + 114 * bl) / 1000f
+        }
+        for (y in 0 until h) for (x in 0 until w) {
+            val k = y * w + x
+            val dx = if (x + 1 < w) kotlin.math.abs(lum[k] - lum[k + 1]) else 0f
+            val dy = if (y + 1 < h) kotlin.math.abs(lum[k] - lum[k + w]) else 0f
+            val r = ((px[k] shr 16) and 255).toFloat(); val g = ((px[k] shr 8) and 255).toFloat(); val bl = (px[k] and 255).toFloat()
+            val cb = 128f - 0.168736f * r - 0.331264f * g + 0.5f * bl
+            val cr = 128f + 0.5f * r - 0.418688f * g - 0.081312f * bl
+            val skin = cb in 77f..127f && cr in 133f..173f && lum[k] > 40f
+            score[k] = (dx + dy) / 255f + (if (skin) 0.8f else 0f)
+        }
+        // soma por janela (imagem integral)
+        val ii = DoubleArray((w + 1) * (h + 1))
+        for (y in 0 until h) for (x in 0 until w) {
+            ii[(y + 1) * (w + 1) + x + 1] = score[y * w + x] + ii[y * (w + 1) + x + 1] + ii[(y + 1) * (w + 1) + x] - ii[y * (w + 1) + x]
+        }
+        val ww = (w * 0.5f).toInt().coerceAtLeast(4)
+        val wh = (h * 0.5f).toInt().coerceAtLeast(4)
+        var bestV = 0.0; var bx = (w - ww) / 2; var by = (h - wh) / 2
+        for (y in 0..(h - wh)) for (x in 0..(w - ww)) {
+            val sum = ii[(y + wh) * (w + 1) + x + ww] - ii[y * (w + 1) + x + ww] - ii[(y + wh) * (w + 1) + x] + ii[y * (w + 1) + x]
+            val cx = (x + ww / 2f) / w; val cy = (y + wh / 2f) / h
+            val prior = (1.0 + 0.25 * (1.0 - kotlin.math.abs(cy - 0.4) / 0.6) + 0.1 * (1.0 - kotlin.math.abs(cx - 0.5) / 0.5))
+            val v = sum * prior
+            if (v > bestV) { bestV = v; bx = x; by = y }
+        }
+        if (bestV < 1.0) return null
+        return Pair(((bx + ww / 2f) / w).coerceIn(0f, 1f), ((by + wh / 2f) / h).coerceIn(0f, 1f))
+    }
+
     // Ponto do rosto na capa, para os recortes sempre mostrarem a pessoa.
     // Tenta de pé e deitado; sem rosto achado, foto vertical fica focada no alto (onde costuma estar a cabeça).
     private fun findFace(b: android.graphics.Bitmap): Pair<Float, Float>? {
@@ -280,7 +323,7 @@ object CoverStore {
                 val r = faceIn(rot) ?: continue
                 return if (deg == 90) Pair(r.second, 1f - r.first) else Pair(1f - r.second, r.first)
             }
-            if (b.height > b.width * 1.15f) Pair(0.5f, 0.28f) else null
+            salientFocus(b)
         } catch (_: Throwable) { null }
     }
 
