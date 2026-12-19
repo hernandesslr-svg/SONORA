@@ -32,6 +32,7 @@ class AppState(private val ctx: Context) {
     var notifRelease by mutableStateOf(true)
     var notifFollow by mutableStateOf(true)
     var notifMilestone by mutableStateOf(true)
+    var notifComment by mutableStateOf(true)
     var followsSynced by mutableStateOf(false)
     fun joinWaitlist() { if (waitlist) return; waitlist = true; pendingPings.add("/waitlist"); save() }
     var hadPremium by mutableStateOf(false)
@@ -116,7 +117,7 @@ class AppState(private val ctx: Context) {
             name = o.optString("name", "João")
             premium = false // Premium ainda não existe de verdade: ninguém começa com ele
             waitlist = o.optBoolean("waitlist", false)
-            notifRelease = o.optBoolean("notifRelease", true); notifFollow = o.optBoolean("notifFollow", true); notifMilestone = o.optBoolean("notifMilestone", true); followsSynced = o.optBoolean("followsSynced", false)
+            notifRelease = o.optBoolean("notifRelease", true); notifFollow = o.optBoolean("notifFollow", true); notifMilestone = o.optBoolean("notifMilestone", true); notifComment = o.optBoolean("notifComment", true); followsSynced = o.optBoolean("followsSynced", false)
             hadPremium = o.optBoolean("hadPremium")
             plan = o.optString("plan", "Mensal")
             quality = o.optString("quality", "Normal"); clipsMuted = o.optBoolean("clipsMuted", false); wifiOnly = o.optBoolean("wifiOnly", false); shareListening = o.optBoolean("shareListening", true); hideExplicit = o.optBoolean("hideExplicit", false); resumeLast = o.optBoolean("resumeLast", true); autoplaySimilar = o.optBoolean("autoplaySimilar", true); textSize = o.optString("textSize", "Normal"); showBanners = o.optBoolean("showBanners", true); dataSaver = o.optBoolean("dataSaver", false); eqPreset = o.optString("eqPreset", "Desligado"); applyLook(); Catalog.hideExplicitState.value = hideExplicit
@@ -189,7 +190,7 @@ class AppState(private val ctx: Context) {
         if (!loggedIn) return
         val o = JSONObject()
         o.put("name", name)
-        o.put("premium", premium); o.put("waitlist", waitlist); o.put("notifRelease", notifRelease); o.put("notifFollow", notifFollow); o.put("notifMilestone", notifMilestone); o.put("followsSynced", followsSynced)
+        o.put("premium", premium); o.put("waitlist", waitlist); o.put("notifRelease", notifRelease); o.put("notifFollow", notifFollow); o.put("notifMilestone", notifMilestone); o.put("notifComment", notifComment); o.put("followsSynced", followsSynced)
         o.put("hadPremium", hadPremium)
         o.put("plan", plan)
         o.put("quality", quality); o.put("clipsMuted", clipsMuted); o.put("wifiOnly", wifiOnly); o.put("shareListening", shareListening); o.put("hideExplicit", hideExplicit); o.put("resumeLast", resumeLast); o.put("autoplaySimilar", autoplaySimilar); o.put("textSize", textSize); o.put("showBanners", showBanners); o.put("dataSaver", dataSaver); o.put("eqPreset", eqPreset)
@@ -412,7 +413,7 @@ class AppState(private val ctx: Context) {
         val tk = token
         if (!Remote.enabled || tk.isEmpty() || pushing) return
         // Primeira vez: avisa o servidor de quem a pessoa já seguia (para os avisos de lançamento).
-        if (!followsSynced) { followed.forEach { pendingPings.add("/follow/$it") }; followsSynced = true; save() }
+        if (!followsSynced) { followed.filter { it.startsWith("r_") }.forEach { pendingPings.add("/follow/" + it.removePrefix("r_")) }; followsSynced = true; save() }
         val heavyOk = !wifiOnly || Remote.onWifi()
         val tracks = if (!heavyOk) emptyList() else myTracks.filter { it.id !in synced && it.file.isNotEmpty() && !it.file.startsWith("http") }
         val albums = if (!heavyOk) emptyList() else myAlbums.filter { ("al:" + it.id) !in synced }
@@ -474,7 +475,7 @@ class AppState(private val ctx: Context) {
             }
             class RT(val id: String, val uid: String, val title: String, val genre: String, val explicit: Boolean, val art: Int, val dur: Int, val moods: List<String>, val url: String, val cover: String, val plays: Int)
             class RA(val id: String, val uid: String, val title: String, val year: Int, val genre: String, val art: Int, val cover: String, val ids: List<String>)
-            class RP(val id: String, val uid: String, val kind: String, val text: String, val url: String, val views: Int, val created: Long)
+            class RP(val id: String, val uid: String, val kind: String, val text: String, val url: String, val views: Int, val created: Long, val comments: Int = 0)
             val tl = ArrayList<RT>(); val al = ArrayList<RA>(); val pl = ArrayList<RP>()
             val ar = o.optJSONArray("artists"); val ta = o.optJSONArray("tracks"); val aa = o.optJSONArray("albums"); val pa = o.optJSONArray("posts")
             if (ta != null) for (i in 0 until ta.length()) {
@@ -491,7 +492,7 @@ class AppState(private val ctx: Context) {
             if (pa != null) for (i in 0 until pa.length()) {
                 val p = pa.getJSONObject(i)
                 if (p.optString("video_key").isEmpty()) continue
-                pl.add(RP(p.getString("id"), p.optString("uid"), p.optString("kind"), p.optString("text"), Remote.fileUrl(p.getString("video_key")), p.optInt("views"), p.optLong("created")))
+                pl.add(RP(p.getString("id"), p.optString("uid"), p.optString("kind"), p.optString("text"), Remote.fileUrl(p.getString("video_key")), p.optInt("views"), p.optLong("created"), p.optInt("comments")))
             }
             val artists = ArrayList<Artist>()
             var myL = 0
@@ -529,7 +530,7 @@ class AppState(private val ctx: Context) {
                 for (p in pl) if (p.uid == me && me.isNotEmpty()) {
                     if (("p:" + p.id) in gone) continue
                     if (myPosts.none { it.id == p.id }) {
-                        myPosts.add(Post(p.id, "me", p.kind, p.text, agoText(p.created), 0, 0, null, 0, p.url))
+                        myPosts.add(Post(p.id, "me", p.kind, p.text, agoText(p.created), 0, p.comments, null, 0, p.url))
                         if (p.id !in synced) synced.add(p.id)
                         changed = true
                     }
@@ -550,7 +551,7 @@ class AppState(private val ctx: Context) {
                 }
                 Catalog.remotePosts.clear()
                 for (p in pl) if (p.uid != me) {
-                    Catalog.remotePosts.add(Post(p.id, "r_" + p.uid, p.kind, p.text, agoText(p.created), 0, 0, null, 0, p.url))
+                    Catalog.remotePosts.add(Post(p.id, "r_" + p.uid, p.kind, p.text, agoText(p.created), 0, p.comments, null, 0, p.url))
                     if (p.views > (clipViews[p.id] ?: 0)) clipViews[p.id] = p.views
                 }
                 if (changed) { syncMe(); save() }
@@ -722,7 +723,7 @@ class AppState(private val ctx: Context) {
     fun toggle(list: MutableList<String>, id: String, front: Boolean = true): Boolean {
         val on: Boolean
         if (list.contains(id)) { list.remove(id); on = false } else { if (front) list.add(0, id) else list.add(id); on = true }
-        if (list === followed) pendingPings.add(if (on) "/follow/$id" else "/unfollow/$id")
+        if (list === followed && id.startsWith("r_")) pendingPings.add((if (on) "/follow/" else "/unfollow/") + id.removePrefix("r_"))
         save()
         return on
     }

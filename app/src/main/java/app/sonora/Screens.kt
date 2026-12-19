@@ -258,13 +258,19 @@ private fun PostCard(c: Ctx, p: Post) {
         }
         // Só uma ação: curtir (coração vermelho).
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(modifier = Modifier.weight(1f).clickable {
+            Row(modifier = Modifier.clickable {
                 c.app.toggle(c.app.likedPosts, p.id)
             }, verticalAlignment = Alignment.CenterVertically) {
                 Ic(if (liked) Ico.HeartF else Ico.Heart, 26.dp, if (liked) S.RED else S.TX)
                 Spacer(Modifier.width(6.dp))
                 T(countText(p.likes + if (liked) 1 else 0), 14f, false, S.TX, maxLines = 1)
             }
+            Row(modifier = Modifier.padding(start = 20.dp).clickable { c.sheet("comments", p.id) }, verticalAlignment = Alignment.CenterVertically) {
+                Ic(Ico.Comment, 24.dp, S.TX)
+                Spacer(Modifier.width(6.dp))
+                T(countText(p.comments), 14f, false, S.TX, maxLines = 1)
+            }
+            Spacer(Modifier.weight(1f))
             if (p.video.isNotEmpty()) {
                 val vw = c.app.clipViews[p.id] ?: 0
                 Ic(Ico.Eye, 20.dp, S.MU)

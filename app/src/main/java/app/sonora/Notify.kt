@@ -53,6 +53,7 @@ object Notifier {
                         "release" -> o.optBoolean("notifRelease", true)
                         "follow" -> o.optBoolean("notifFollow", true)
                         "milestone" -> o.optBoolean("notifMilestone", true)
+                        "comment" -> o.optBoolean("notifComment", true)
                         else -> false
                     }
                     if (!on) continue

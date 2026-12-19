@@ -50,7 +50,6 @@ fun InputField(value: String, onChange: (String) -> Unit, hint: String, modifier
     }
 }
 
-private val SEED_COMMENTS = listOf("Amei! 😍", "Hit demais", "Já tá na minha playlist", "Que clipe lindo 🔥", "Volta logo pra minha cidade!")
 
 @Composable
 fun SheetHost(c: Ctx) {
@@ -421,20 +420,63 @@ private fun AlbumMenu(c: Ctx, id: String) {
     }
 }
 
+private class CItem(val id: String, val uid: String, val name: String, val text: String, val created: Long)
+
 @Composable
 private fun CommentsSheet(c: Ctx, postId: String) {
     var text by remember { mutableStateOf("") }
-    val mine = c.app.comments[postId] ?: emptyList()
+    var items by remember { mutableStateOf<List<CItem>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val enc = java.net.URLEncoder.encode(postId, "UTF-8")
+    val mineUid = c.app.uid
+    val myPost = c.app.myPosts.any { it.id == postId }
+    fun load() {
+        Remote.io.execute {
+            val s = Remote.json("GET", "/comments/$enc", "", null)
+            var list: List<CItem>? = null
+            try {
+                if (s != null) {
+                    val a = org.json.JSONObject(s).optJSONArray("items")
+                    val out = ArrayList<CItem>()
+                    if (a != null) for (k in 0 until a.length()) {
+                        val o = a.getJSONObject(k)
+                        out.add(CItem(o.optString("id"), o.optString("uid"), o.optString("name"), o.optString("text"), o.optLong("created")))
+                    }
+                    list = out
+                }
+            } catch (_: Exception) { list = null }
+            Remote.onMain { failed = list == null; items = list ?: emptyList() }
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(postId) { load() }
     BottomSheet(onDismiss = { c.close() }) {
         T("Comentários", 20f, true, S.TX, Modifier.padding(bottom = 10.dp))
-        Column(modifier = Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
-            (mine.reversed() + SEED_COMMENTS).forEachIndexed { i, msg ->
+        Column(modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+            val list = items
+            if (list == null) T("Carregando…", 15f, false, S.MU, Modifier.padding(vertical = 12.dp))
+            else if (failed) T("Não consegui carregar os comentários. Confira a internet.", 15f, false, S.MU, Modifier.padding(vertical = 12.dp))
+            else if (list.isEmpty()) T("Ainda não tem comentários. Seja o primeiro!", 15f, false, S.MU, Modifier.padding(vertical = 12.dp))
+            else list.forEach { it ->
                 Row(modifier = Modifier.padding(vertical = 7.dp), verticalAlignment = Alignment.Top) {
-                    Avatar(i + 2, 38.dp, ring = false)
+                    Avatar((it.uid.hashCode() and 0x7fffffff) % ARTS.size, 38.dp, ring = false)
                     Spacer(Modifier.width(10.dp))
-                    Column {
-                        T(if (i < mine.size) c.app.name else "fã_" + (i + 1), 14f, true, S.TX)
-                        T(msg, 15f, false, Color(0xFFE6E0EE))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            T(it.name, 14f, true, S.TX, maxLines = 1)
+                            Spacer(Modifier.width(8.dp))
+                            T(agoText(it.created), 12f, false, S.MU, maxLines = 1)
+                        }
+                        T(it.text, 15f, false, Color(0xFFE6E0EE))
+                        if (it.uid == mineUid || myPost) {
+                            Box(modifier = Modifier.clickable {
+                                val cid = it.id
+                                Remote.io.execute {
+                                    Remote.ok("DELETE", "/comments/$cid", c.app.token)
+                                    Remote.onMain { load() }
+                                }
+                            }) { T("Apagar", 12f, false, Color(0xFFC9525F), Modifier.padding(top = 2.dp)) }
+                        }
                     }
                 }
             }
@@ -445,10 +487,17 @@ private fun CommentsSheet(c: Ctx, postId: String) {
             Spacer(Modifier.width(8.dp))
             Box(
                 modifier = Modifier.size(48.dp).clip(CircleShape).background(PinkBrush).clickable {
-                    if (text.isNotBlank()) {
-                        c.app.comments[postId] = (c.app.comments[postId] ?: emptyList()) + text.trim()
-                        c.app.save()
-                        text = ""
+                    val t = text.trim()
+                    if (t.isEmpty() || busy) return@clickable
+                    if (c.app.token.isEmpty()) { c.toast("Conectando… tente de novo em instantes."); return@clickable }
+                    busy = true
+                    Remote.io.execute {
+                        val ok = Remote.ok("POST", "/comments/$enc", c.app.token, org.json.JSONObject().put("text", t).toString())
+                        val err = Remote.lastError
+                        Remote.onMain {
+                            busy = false
+                            if (ok) { text = ""; load() } else c.toast(if (err.isEmpty()) "Não foi possível comentar." else err.replaceFirstChar { ch -> ch.uppercase() } + ".")
+                        }
                     }
                 },
                 contentAlignment = Alignment.Center

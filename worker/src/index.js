@@ -105,7 +105,7 @@ small{color:#A29DAD;font-size:13px;line-height:1.5;display:block}</style></head>
           env.DB.prepare("SELECT uid, name, genre, photo_key, (SELECT COUNT(DISTINCT p.email) FROM plays p JOIN tracks t ON t.id = p.track_id WHERE t.owner = accounts.email AND p.email != accounts.email) AS listeners FROM accounts WHERE type = 'artist'").all(),
           env.DB.prepare("SELECT t.id, a.uid, t.title, t.genre, t.explicit, t.art, t.dur, t.moods, t.audio_key, t.cover_key, t.plays, t.created FROM tracks t JOIN accounts a ON a.email = t.owner ORDER BY t.created DESC LIMIT 500").all(),
           env.DB.prepare("SELECT l.id, a.uid, l.title, l.year, l.genre, l.art, l.cover_key, l.track_ids, l.created FROM albums l JOIN accounts a ON a.email = l.owner ORDER BY l.created DESC LIMIT 200").all(),
-          env.DB.prepare("SELECT p.id, a.uid, p.kind, p.text, p.video_key, p.views, p.created FROM posts p JOIN accounts a ON a.email = p.owner ORDER BY p.created DESC LIMIT 300").all(),
+          env.DB.prepare("SELECT p.id, a.uid, p.kind, p.text, p.video_key, p.views, p.created, (SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id) AS comments FROM posts p JOIN accounts a ON a.email = p.owner ORDER BY p.created DESC LIMIT 300").all(),
         ]);
         return json({ artists: artists.results, tracks: tracks.results, albums: albums.results, posts: posts.results });
       }
@@ -131,6 +131,12 @@ small{color:#A29DAD;font-size:13px;line-height:1.5;display:block}</style></head>
         obj = await env.FILES.get(key);
         if (!obj) return fail("não encontrado", 404);
         return new Response(m === "HEAD" ? null : obj.body, { headers: { "content-type": obj.httpMetadata?.contentType || "application/octet-stream", "content-length": String(obj.size), "accept-ranges": "bytes", "cache-control": "public, max-age=86400", ...CORS } });
+      }
+
+      if (path.startsWith("/comments/") && m === "GET") {
+        const pid = clip(decodeURIComponent(path.slice(10)), 40);
+        const rows = await env.DB.prepare("SELECT c.id, a.uid, a.name, c.text, c.created FROM comments c JOIN accounts a ON a.email = c.email WHERE c.post_id = ? ORDER BY c.created DESC LIMIT 100").bind(pid).all();
+        return json({ items: rows.results });
       }
 
       // ── daqui pra baixo precisa estar logado ──
@@ -217,7 +223,7 @@ small{color:#A29DAD;font-size:13px;line-height:1.5;display:block}</style></head>
         const p = await env.DB.prepare("SELECT owner, video_key FROM posts WHERE id = ?").bind(id).first();
         if (!p) return json({ ok: true });
         if (p.owner !== me.email) return fail("proibido", 403);
-        await env.DB.batch([env.DB.prepare("DELETE FROM posts WHERE id = ?").bind(id), env.DB.prepare("DELETE FROM clip_views WHERE post_id = ?").bind(id)]);
+        await env.DB.batch([env.DB.prepare("DELETE FROM posts WHERE id = ?").bind(id), env.DB.prepare("DELETE FROM clip_views WHERE post_id = ?").bind(id), env.DB.prepare("DELETE FROM comments WHERE post_id = ?").bind(id)]);
         await dropFiles(env, [p.video_key]);
         return json({ ok: true });
       }
@@ -249,6 +255,7 @@ small{color:#A29DAD;font-size:13px;line-height:1.5;display:block}</style></head>
         await env.DB.batch([
           env.DB.prepare("DELETE FROM plays WHERE email = ? OR track_id IN (SELECT id FROM tracks WHERE owner = ?)").bind(me.email, me.email),
           env.DB.prepare("DELETE FROM clip_views WHERE email = ? OR post_id IN (SELECT id FROM posts WHERE owner = ?)").bind(me.email, me.email),
+          env.DB.prepare("DELETE FROM comments WHERE email = ? OR post_id IN (SELECT id FROM posts WHERE owner = ?)").bind(me.email, me.email),
           env.DB.prepare("DELETE FROM tracks WHERE owner = ?").bind(me.email),
           env.DB.prepare("DELETE FROM albums WHERE owner = ?").bind(me.email),
           env.DB.prepare("DELETE FROM posts WHERE owner = ?").bind(me.email),
@@ -287,6 +294,28 @@ small{color:#A29DAD;font-size:13px;line-height:1.5;display:block}</style></head>
         const rows = await env.DB.prepare("SELECT id, kind, title, body, created FROM notifs WHERE email = ? AND id > ? ORDER BY id LIMIT 30").bind(me.email, after).all();
         const items = rows.results;
         return json({ last: items.length ? items[items.length - 1].id : after, items });
+      }
+      if (path.startsWith("/comments/") && m === "POST") {
+        const pid = clip(decodeURIComponent(path.slice(10)), 40);
+        const b = await req.json();
+        const text = clip(b.text, 300).trim();
+        if (!text) return fail("comentário vazio");
+        const post = await env.DB.prepare("SELECT owner FROM posts WHERE id = ?").bind(pid).first();
+        if (!post) return fail("esse clipe ainda não está publicado", 404);
+        const recent = await env.DB.prepare("SELECT 1 AS x FROM comments WHERE email = ? AND created > ?").bind(me.email, Date.now() - 3000).first();
+        if (recent) return fail("espere um instante", 429);
+        const id = rand(8);
+        await env.DB.prepare("INSERT INTO comments (id, post_id, email, text, created) VALUES (?,?,?,?,?)").bind(id, pid, me.email, text, Date.now()).run();
+        if (post.owner !== me.email) { try { await notify(env, post.owner, "comment", await nameOf(env, me.email), "comentou no seu clipe: " + clip(text, 80)); } catch (_) {} }
+        return json({ ok: true, id });
+      }
+      if (path.startsWith("/comments/") && m === "DELETE") {
+        const id = clip(decodeURIComponent(path.slice(10)), 40);
+        const cm = await env.DB.prepare("SELECT c.email, p.owner FROM comments c LEFT JOIN posts p ON p.id = c.post_id WHERE c.id = ?").bind(id).first();
+        if (!cm) return json({ ok: true });
+        if (cm.email !== me.email && cm.owner !== me.email) return fail("proibido", 403);
+        await env.DB.prepare("DELETE FROM comments WHERE id = ?").bind(id).run();
+        return json({ ok: true });
       }
       if (path === "/waitlist" && m === "POST") {
         await env.DB.prepare("INSERT OR IGNORE INTO waitlist (email, created) VALUES (?, ?)").bind(me.email, Date.now()).run();
