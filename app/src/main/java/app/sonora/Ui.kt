@@ -329,6 +329,18 @@ object CoverStore {
 
     fun focusOf(art: Int): Pair<Float, Float>? = focus[art]
 
+    // Recorte pronto (sem esticar), centrado no rosto, para usar fora das telas do app (ex.: notificação do player).
+    fun cropped(art: Int, w: Int, h: Int): android.graphics.Bitmap? {
+        val b = rawBitmap(art, 1024) ?: return null
+        val fc = focus[art] ?: (findFace(b) ?: Pair(0.5f, 0.5f)).also { focus[art] = it }
+        val scale = maxOf(w.toFloat() / b.width, h.toFloat() / b.height)
+        val sw = (w / scale).toInt().coerceIn(1, b.width)
+        val sh = (h / scale).toInt().coerceIn(1, b.height)
+        val sx = (fc.first * b.width - sw / 2f).toInt().coerceIn(0, b.width - sw)
+        val sy = (fc.second * b.height - sh / 2f).toInt().coerceIn(0, b.height - sh)
+        return android.graphics.Bitmap.createScaledBitmap(android.graphics.Bitmap.createBitmap(b, sx, sy, sw, sh), w, h, true)
+    }
+
     fun bitmap(art: Int): androidx.compose.ui.graphics.ImageBitmap? {
         if (art < 1000) return null
         cache[art]?.let { return it }

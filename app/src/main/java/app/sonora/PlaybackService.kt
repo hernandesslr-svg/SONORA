@@ -111,7 +111,7 @@ class PlaybackService : Service() {
             return Notification.Action.Builder(Icon.createWithResource(this, icon), label, pi).build()
         }
         val cols = ARTS[(((t?.art ?: 0) % ARTS.size) + ARTS.size) % ARTS.size]
-        val bmp = CoverStore.rawBitmap(t?.art ?: 0, 1024)?.let { Bitmap.createScaledBitmap(it, 1024, 460, true) } ?: cover(cols)
+        val bmp = CoverStore.cropped(t?.art ?: 0, 640, 640) ?: cover(cols)
         val sess = ensureSession()
         sess.setMetadata(
             MediaMetadata.Builder()
