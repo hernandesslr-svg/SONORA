@@ -55,24 +55,70 @@ export default {
     const m = req.method;
     if (m === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
 
-    // ── página de divulgação: o link que as pessoas recebem ao compartilhar ──
+    // ── site do SONORA (página inicial e link de compartilhar) ──
     if ((path === "/baixar" || path === "/") && m === "GET") {
       const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
-      const msg = esc(clip(url.searchParams.get("t") || "Música independente, de graça.", 140));
+      const raw = clip(url.searchParams.get("t") || "", 140);
+      const msg = esc(raw || "Música independente, de graça.");
       const apk = "https://github.com/hernandesslr-svg/SONORA/releases/download/sonora-apk/SONORA.apk";
+      const shared = raw ? `<div class="share">${esc(raw)}</div>` : "";
       const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SONORA</title><meta name="theme-color" content="#0B0A0E">
+<title>SONORA · música independente</title><meta name="theme-color" content="#0B0A0E">
 <meta property="og:title" content="SONORA"><meta property="og:description" content="${msg}"><meta property="og:type" content="website">
-<meta name="description" content="${msg}">
-<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0B0A0E;color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:24px}
-.c{max-width:420px;text-align:center}h1{font-size:44px;letter-spacing:6px;margin:0 0 8px;background:linear-gradient(90deg,#FF8A1F,#EC6A3E);-webkit-background-clip:text;background-clip:text;color:transparent}
-p{color:#A29DAD;font-size:17px;line-height:1.45;margin:8px 0}.m{color:#fff;font-size:20px;font-weight:600;margin:22px 0}
-a.b{display:block;margin:26px 0 12px;padding:16px;border-radius:30px;background:linear-gradient(90deg,#FF8A1F,#EC6A3E);color:#fff;font-weight:700;font-size:18px;text-decoration:none}
-small{color:#A29DAD;font-size:13px;line-height:1.5;display:block}</style></head><body><div class="c">
-<h1>SONORA</h1><p>O app de música para quem faz e ouve música independente.</p>
-<div class="m">${msg}</div>
-<a class="b" href="${apk}">Baixar para Android</a>
-<small>Abra o arquivo baixado e, se o Android pedir, permita instalar de fontes desconhecidas. É grátis.</small>
+<meta name="description" content="SONORA: o app de música para quem faz e ouve música independente. Grátis para Android.">
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#0B0A0E;color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5}
+a{color:inherit}.w{max-width:880px;margin:0 auto;padding:0 22px}
+nav{display:flex;align-items:center;justify-content:space-between;padding:20px 0}
+.logo{font-weight:800;letter-spacing:5px;font-size:20px;background:linear-gradient(90deg,#FF8A1F,#EC6A3E);-webkit-background-clip:text;background-clip:text;color:transparent}
+nav a.s{color:#A29DAD;text-decoration:none;font-size:15px;margin-left:18px}
+.hero{padding:56px 0 40px;text-align:center;background:radial-gradient(60% 60% at 50% 0%,rgba(255,138,31,.22),transparent)}
+h1{font-size:clamp(34px,7vw,58px);line-height:1.08;margin:0 0 14px}
+h1 em{font-style:normal;background:linear-gradient(90deg,#FF8A1F,#EC6A3E);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:#A29DAD;font-size:19px;max-width:560px;margin:0 auto 26px}
+.share{display:inline-block;margin:0 0 22px;padding:12px 18px;border-radius:16px;background:#17151C;border:1px solid #2A2732;font-weight:600;font-size:18px}
+.btn{display:inline-block;padding:16px 30px;border-radius:32px;background:linear-gradient(90deg,#FF8A1F,#EC6A3E);color:#fff;font-weight:700;font-size:18px;text-decoration:none}
+.btn.g{background:#17151C;border:1px solid #2A2732;color:#fff;font-weight:600}
+.note{color:#A29DAD;font-size:14px;margin-top:12px}
+section{padding:34px 0}h2{font-size:28px;margin:0 0 6px}.lead{color:#A29DAD;margin:0 0 22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.card{background:#17151C;border:1px solid #2A2732;border-radius:18px;padding:20px}
+.card b{display:block;font-size:18px;margin-bottom:6px}.card span{color:#A29DAD;font-size:15px}
+.n{width:34px;height:34px;border-radius:50%;background:linear-gradient(90deg,#FF8A1F,#EC6A3E);display:flex;align-items:center;justify-content:center;font-weight:800;margin-bottom:10px}
+details{background:#17151C;border:1px solid #2A2732;border-radius:14px;padding:14px 18px;margin-bottom:10px}
+summary{cursor:pointer;font-weight:600}details p{color:#A29DAD;margin:10px 0 0}
+footer{padding:30px 0 50px;color:#6F6A7A;font-size:14px;text-align:center;border-top:1px solid #1E1C24;margin-top:20px}
+</style></head><body><div class="w">
+<nav><span class="logo">SONORA</span><span><a class="s" href="#artistas">Para artistas</a><a class="s" href="#duvidas">Dúvidas</a></span></nav>
+<div class="hero">
+<h1>Música independente,<br><em>de graça</em> e de perto.</h1>
+<p class="sub">O SONORA é o app para quem faz e para quem ouve música independente. Descubra artistas novos, ouça, siga e comente.</p>
+${shared}
+<div><a class="btn" href="${apk}">Baixar para Android</a></div>
+<div class="note">Grátis · versão para iPhone em breve</div>
+</div>
+<section><h2>Como funciona</h2><p class="lead">Simples, sem complicação.</p>
+<div class="grid">
+<div class="card"><b>Ouça e descubra</b><span>Artistas novos do seu gênero e da sua região, todos num lugar só.</span></div>
+<div class="card"><b>Siga seus favoritos</b><span>Receba um aviso quando o artista que você segue lançar música, álbum ou clipe.</span></div>
+<div class="card"><b>Mix de clipes</b><span>Assista aos clipes dos artistas e comente direto com eles.</span></div>
+</div></section>
+<section id="artistas"><h2>Você faz música?</h2><p class="lead">Publique de graça e veja quem ouve você.</p>
+<div class="grid">
+<div class="card"><div class="n">1</div><b>Baixe o app</b><span>Crie a conta e escolha “Artista”.</span></div>
+<div class="card"><div class="n">2</div><b>Publique</b><span>Envie sua música, a capa e, se quiser, um clipe de pelo menos 1 minuto.</span></div>
+<div class="card"><div class="n">3</div><b>Divulgue</b><span>Compartilhe seu perfil e acompanhe ouvintes e ouvidas.</span></div>
+</div>
+<p class="note">Publique só músicas suas ou que você tem autorização para usar.</p>
+<div style="margin-top:16px"><a class="btn" href="${apk}">Quero publicar minhas músicas</a></div>
+</section>
+<section id="duvidas"><h2>Dúvidas</h2><p class="lead"></p>
+<details><summary>É grátis?</summary><p>Sim. Ouvir e publicar não custa nada. No futuro vai existir um plano Premium opcional.</p></details>
+<details><summary>Como instalo?</summary><p>Toque em “Baixar para Android”, abra o arquivo SONORA.apk e, se o Android pedir, permita instalar de fontes desconhecidas. Depois é só abrir e criar a conta.</p></details>
+<details><summary>Tem para iPhone?</summary><p>Ainda não. Estamos preparando uma versão que abre pelo navegador do iPhone.</p></details>
+<details><summary>A música que eu publicar é minha?</summary><p>Sim. Você continua sendo dona ou dono da sua música e pode apagar quando quiser, ou apagar a conta inteira em Configurações.</p></details>
+</section>
+<footer>SONORA · feito para a música independente</footer>
 </div></body></html>`;
       return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" } });
     }
